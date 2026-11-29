@@ -17335,3 +17335,14 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 라이브: GOTCHAS §3 (scp down→패치스크립트 1곳·LF보존→로컬+서버(3.9.6) py_compile→백업 main.py.bak-20261128-1935-diag-clean→swap→kickstart(env 변경 없어 kickstart로 충분)→smoke 10/10)
 - 검증: 로컬 localhost:8000 에 테스트 진단 POST(#58) → DB에 전문(U+덤프 포함) 저장 확인. 관제실엔 한 줄만(사장님 확인)
 - 폰 확인: 앱은 내부배포 후 S23U에서 더이상 '메모리 부족 강제종료' 신고 안 오는지(며칠 관찰) · 관제실 진단 한 줄 표시 확인
+
+## 2026-11-29 · android (+ server) — 🗑️ 구글드라이브 백업 68부 18GB 쌓임 → 정리 + 재발방지
+사장님 (구글 "저장공간 부족, 삭제하세요" 화면 + `cache_날짜_0430.db.gz` 32개 스샷) "이거 우리가 저장하고 있는거야?"
+- 맞음: `backup_cache.sh`(launchd `com.detailline.ringgo-backup`, 매일 04:30)가 서버 DB(cache.db) 스냅샷을 사장님 구글드라이브(`~/Library/CloudStorage/GoogleDrive-.../내 드라이브/ringgo-backups`)에 올림
+- **원인(실측)**: 규칙은 "14벌만 유지"인데 **바깥 정리가 한 번도 안 됐음** → 9/23~11/29 **68부 18GB** 누적. 로그의 `바깥 0벌`이 그 조용한 실패(§13①)였다
+  - 뿌리: launchd 로 돌 때 구글드라이브(CloudStorage) 폴더의 **목록 보기(readdir/glob)가 막힘** → `ls "$OFF_DIR"/cache_*.db.gz`가 0 반환 → `tail|rm` prune 이 대상을 못 세움. **cp(쓰기)는 되는데 ls(목록)는 안 됨** (macOS File Provider + launchd 권한). 인터랙티브 ssh 에선 목록이 돼서 안 보였던 함정
+- 정리: 바깥 오래된 54부 삭제(최신 14부 유지) → **68부→14부, 18G→4.9G**. (로컬은 원래 14벌 정상). ⚠️ 구글드라이브 휴지통에 30일 남음 → 사장님이 "휴지통 비우기" 해야 당장 반영
+- 고침(`server/backup_cache.sh`): 바깥 정리를 **목록 보기에 기대지 않게** 바꿈. 로컬(~/ringgo-backups, launchd 에서도 목록 됨)이 버리는 바로 그 파일을 **바깥에서도 같은 이름 정확한 경로로 rm**(rm/cp 는 launchd 에서도 됨). 로컬 14벌 미러 → 바깥도 14벌. 끝 로그의 가짜 '바깥 0벌' 도 정정
+- 배포: 라이브=repo 동일 확인 → 백업 `backup_cache.sh.bak-20261129` → scp → bash -n OK. 격리 테스트(더미 15번째 쌍)로 15→14 양쪽 삭제 검증 통과
+- 참고(오늘 건 아님): cache.db 568M 로 커짐 — `team_site_photos` 330M(사진을 DB에 base64 통째 저장) + `owner_tone` 92M. 나중에 사진을 DB 밖으로 빼면 백업이 훨씬 가벼워짐
+- 폰 확인: 없음(서버/백업 잡). 사장님 액션: 구글드라이브 휴지통 비우기(원하면)

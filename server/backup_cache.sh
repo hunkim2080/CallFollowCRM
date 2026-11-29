@@ -22,6 +22,8 @@ STATE="$LOCAL_DIR/.last_offsite"       # 바깥 사본이 마지막으로 성공
 KEEP_LOCAL=14
 # 2026-09-23: 30 → 14. 사장님 구글드라이브가 83% 찼다(여유 16GB)이고,
 #   구글은 드라이브가 꽉 차면 **Gmail 까지 멈춘다.** 14벌이면 2주치, 약 1.7GB.
+# 2026-11-29: 바깥 보관 벌수는 이제 KEEP_LOCAL 을 1:1 미러한다(아래 '로컬 정리' 참고).
+#   KEEP_OFFSITE 는 과거 기준값 기록용 — 실제 정리는 KEEP_LOCAL 이 지배한다.
 KEEP_OFFSITE=14
 OFFSITE_STALE_DAYS=3                   # 이만큼 바깥 사본이 없으면 슬랙으로 운다
 STAMP=$(date '+%Y%m%d_%H%M')
@@ -96,7 +98,12 @@ if OFF_DIR=$(find_offsite); then
     OFFSITE_OK=1
     date +%s > "$STATE"
     say "OK  바깥 사본 → $OFF_DIR"
-    ls -1t "$OFF_DIR"/cache_*.db.gz 2>/dev/null | tail -n +$((KEEP_OFFSITE+1)) | while read -r f; do rm -f "$f"; done
+    # ⚠️ 2026-11-29: 여기서 하던 `ls "$OFF_DIR"/cache_*.db.gz | tail | rm` 은 **한 번도 안 지워졌다.**
+    #   launchd 로 돌 때 구글드라이브(CloudStorage) 폴더의 **목록 보기(readdir/glob)가 막혀** ls 가 0을 돌려줘서
+    #   (cp '쓰기'는 되는데 ls '목록'은 안 됨 — macOS File Provider + launchd 권한) 지울 대상을 못 세웠다.
+    #   → 9/23~11/29 두 달간 68벌 18GB 가 쌓였다(로그의 '바깥 0벌'이 그 조용한 실패였다).
+    #   고침: 바깥 정리는 **목록 보기에 기대지 않는다.** 아래 '로컬 정리'에서 로컬이 버리는 바로 그 파일을
+    #   바깥에서도 **정확한 경로로** rm 한다(rm/cp 는 launchd 에서도 됨). 로컬이 14벌 기준이니 바깥도 14벌로 따라온다.
   else
     say "WARN 바깥 사본 실패 — $OFF_DIR"
   fi
@@ -117,13 +124,21 @@ if [ "$OFFSITE_OK" -eq 0 ]; then
   fi
 fi
 
-# 오래된 로컬 정리
-ls -1t "$LOCAL_DIR"/cache_*.db.gz 2>/dev/null | tail -n +$((KEEP_LOCAL+1)) | while read -r f; do rm -f "$f"; done
+# 오래된 로컬 정리 — 로컬에서 버리는 그 파일을 **바깥에서도 같은 이름으로** 지운다.
+#   (로컬 폴더(~/ringgo-backups)는 launchd 에서도 목록 보기가 되니 여기가 기준점.
+#    바깥은 목록을 못 보지만 '정확한 경로 rm' 은 되므로, 로컬이 버린 그 이름만 바깥에서 지운다.)
+ls -1t "$LOCAL_DIR"/cache_*.db.gz 2>/dev/null | tail -n +$((KEEP_LOCAL+1)) | while read -r f; do
+  base=$(basename "$f")
+  rm -f "$f"
+  if [ "$OFFSITE_OK" -eq 1 ] && [ -n "${OFF_DIR:-}" ] && [ -f "$OFF_DIR/$base" ]; then
+    rm -f "$OFF_DIR/$base"
+  fi
+done
 
 N_LOCAL=$(ls -1 "$LOCAL_DIR"/cache_*.db.gz 2>/dev/null | wc -l | tr -d ' ')
+# 바깥 개수는 목록 보기가 막혀 셀 수 없다 → 로컬과 1:1 미러라 로컬 수를 '바깥(미러)'로 적는다.
 if [ "$OFFSITE_OK" -eq 1 ]; then
-  N_OFF=$(ls -1 "$OFF_DIR"/cache_*.db.gz 2>/dev/null | wc -l | tr -d ' ')
-  say "=== 종료 · 로컬 ${N_LOCAL}벌 · 바깥 ${N_OFF}벌 ==="
+  say "=== 종료 · 로컬 ${N_LOCAL}벌 · 바깥 로컬과 동일(미러, 목록보기 불가) ==="
 else
-  say "=== 종료 · 로컬 ${N_LOCAL}벌 · 바깥 0벌 ==="
+  say "=== 종료 · 로컬 ${N_LOCAL}벌 · 바깥 이번엔 못 올림 ==="
 fi
