@@ -541,6 +541,9 @@ fun HomeScreen(
 
     // ✏️ 새 메시지 FAB 상태 — 시트 렌더는 Box 안·Scaffold 뒤(아래 오버레이 자리)에 둔다. (2026-10-31 사장님)
     var showNewMessage by remember { mutableStateOf(false) }
+    // 📨 기본 문자앱 유도 — 아니면 상담함 상단 배너 + 빈화면 '잠긴 미리보기'. (2026-11-29 사장님 · DefaultSmsGate)
+    val isDefaultSms = com.detailline.callfollowcrm.presentation.component.rememberIsDefaultSmsApp()
+    val enableDefaultSms = com.detailline.callfollowcrm.presentation.component.rememberEnableDefaultSms()
     // Scaffold 를 Box 로 감싸 그 위(홈 콘텐츠 전체를 덮는 z-레벨)에 업데이트 시트를 오버레이. (2026-07-18 사장님)
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     Scaffold(
@@ -718,6 +721,11 @@ fun HomeScreen(
                             .padding(horizontal = 16.dp, vertical = 7.dp)
                     ) { Text("업데이트", color = TossBlue, fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp) }
                 }
+            }
+
+            // 📨 기본 문자앱이 아니면 상담함 상단에 상시 배너(켜기). 켜면(ON_RESUME) 자동으로 사라짐. (2026-11-29 사장님 · DefaultSmsGate)
+            if (!isDefaultSms) {
+                com.detailline.callfollowcrm.presentation.component.DefaultSmsBanner(onEnable = enableDefaultSms)
             }
 
             // 상담함 | 문자함 폴더 탭 (크롬 탭식 전환) — 2026-07-11 사장님.
@@ -1534,7 +1542,14 @@ fun HomeScreen(
                         Box(
                             Modifier.fillParentMaxHeight().padding(bottom = 64.dp),
                             contentAlignment = Alignment.Center
-                        ) { WaitingEmptyMascot(newUser = true) }
+                        ) {
+                            // 📨 기본앱 아니면 '잠긴 미리보기'(켜면 여기 쌓여요), 맞으면 평소 막내. (2026-11-29 사장님)
+                            if (!isDefaultSms) {
+                                com.detailline.callfollowcrm.presentation.component.DefaultSmsLockedEmpty(onEnable = enableDefaultSms)
+                            } else {
+                                WaitingEmptyMascot(newUser = true)
+                            }
+                        }
                     }
                 }
 

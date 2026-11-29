@@ -17391,3 +17391,14 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 소급: 앱 시작/스캔 때 classifyLocal 재실행(idempotent)이라 업데이트하면 **이미 샌 것들도 자동 정리**(저장/답장 고객은 그대로 상담함)
 - 빌드: 전체 테스트 통과 + assembleRelease 가드 7종 통과(dup18·size·style·rules 늘어난 곳 0)
 - 폰 확인: S23U 상담함에 택배 기사 문자 안 남고 문자함 택배칩에 뜨는지
+
+## 2026-11-29 · android — 📨 기본 문자앱 유도 "열어두되 끈질기게" (상담함 배너 + 잠긴 미리보기)
+사장님: 기본 문자앱이 아니면 상담함(문자 자동분류)이 안 켜져 "우리 정체성이 사라진다". 문은 안 닫고 끈질기게 유도하기로 (프로토 37MkxDovFbZ8HiYoifWNPX 「가」)
+- 배경: 새 가입자가 온보딩은 끝내도 기본앱은 건너뛰고 → '빈 껍데기' 버전만 씀(관제실에 「기본문자앱 ✗」로 잡힘). 온보딩은 이미 ROLE_SMS 먼저 띄우나, 거부 후 다시 조르는 데가 없었음
+- 구현: 공용 `presentation/component/DefaultSmsGate.kt` 신규 — ①`rememberIsDefaultSmsApp()`(ON_RESUME 재확인) ②`rememberEnableDefaultSms()`(켜기 동작, 다이얼로그→없으면 기본앱 설정) ③`DefaultSmsBanner`(상담함 상단 상시 배너) ④`DefaultSmsLockedEmpty`(빈 화면 '잠긴 미리보기'). 감지/요청=기존 `DefaultSmsAppHelper` 재사용, 빈화면틀=`MascotEmptyState`·버튼=`TossPrimaryButton` 재사용(§12 두 벌 없음)
+- HomeScreen(=상담함 탭) 2곳: 업데이트 배너 밑에 `!isDefaultSms` 면 배너 / 빈 화면(dedupItems empty) 에서 `!isDefaultSms` 면 `WaitingEmptyMascot` 대신 잠긴 미리보기. 켜면 ON_RESUME 로 자동 사라짐
+- 디버그 하네스: `app/src/debug/.../DefaultSmsPreviewActivity`(+debug manifest) — 에뮬 눈확인용(TogglePreviewActivity 패턴)
+- 색/간격: AppTheme.colors.caution*·AppType·AppSpace·AppShape·TossBlue 토큰만(새 파일 style_guard OK)
+- 빌드: assembleRelease BUILD SUCCESSFUL(가드 7종 통과) · assembleDebug 성공 · 액티비티 크래시 없이 resumed 확인(logcat FATAL 없음)
+- ⚠️ 폰 눈확인 **못 함**: 에뮬 디스플레이가 렌더 거부(검정/프레임고정 반복·GPU 불안정), S9 는 무선디버깅 꺼져 오프라인. 코드/빌드/가드/무크래시까지만 확인
+- 폰 확인(남음): **기본앱 아닌 폰**(테스트폰/새 설치)에서 상담함 상단 배너 + 빈화면 잠긴 미리보기 + [켜기]→시스템 다이얼로그. (사장님 메인폰은 이미 기본앱이라 안 보임)
