@@ -14124,6 +14124,11 @@ async def internal_play_live(request: Request):
         sent = True
     except Exception as e:  # noqa: BLE001
         print(f"[play-live] SMS 실패(다음 폴링 때 재시도): {e}")
+    # 관제실 텔레그램 성장방에도 — 문자와 같은 알림 (2026-11-29 사장님 "텔레그램으로도")
+    try:
+        _fire_bg(_telegram_topic("growth", "🚀 " + text))
+    except Exception as e:  # noqa: BLE001
+        print(f"[play-live] 텔레그램 중계 실패(무시): {e}")
     if sent:
         try:
             _PLAY_LIVE_STATE.write_text(str(vc), encoding="utf-8")
