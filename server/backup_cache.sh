@@ -124,6 +124,27 @@ if [ "$OFFSITE_OK" -eq 0 ]; then
   fi
 fi
 
+# ── 사진 파일 바깥 보관 (sitephotos/, 2026-11-29 Phase B) ──
+#   사진 원본이 DB(base64) 대신 디스크(sitephotos/<id>.<ext>)에 있다 → 그 폴더도 바깥에 둬야 한다.
+#   매일 통째 복사 X — **새 파일만.** 클라우드 폴더는 목록 보기가 막히니(위 참고) 로컬 manifest 로 추적한다.
+#   파일은 한 번 쓰면 안 바뀜(불변) → 이미 올린 건 건너뛴다.
+SITE_SRC="$HOME/ringgo-server/sitephotos"
+PHOTO_MANIFEST="$LOCAL_DIR/.photo_offsite_manifest"
+if [ "$OFFSITE_OK" -eq 1 ] && [ -n "${OFF_DIR:-}" ] && [ -d "$SITE_SRC" ]; then
+  OFF_SITE="$OFF_DIR/sitephotos"
+  mkdir -p "$OFF_SITE" 2>>"$LOG"
+  touch "$PHOTO_MANIFEST"
+  _np=0
+  for f in "$SITE_SRC"/*; do
+    [ -f "$f" ] || continue
+    bn=$(basename "$f")
+    if ! grep -qxF "$bn" "$PHOTO_MANIFEST" 2>/dev/null; then
+      if cp "$f" "$OFF_SITE/" 2>>"$LOG"; then echo "$bn" >> "$PHOTO_MANIFEST"; _np=$((_np+1)); fi
+    fi
+  done
+  say "OK  사진 바깥 보관 새 ${_np}장 (누적 $(wc -l < "$PHOTO_MANIFEST" 2>/dev/null | tr -d ' ')장)"
+fi
+
 # 오래된 로컬 정리 — 로컬에서 버리는 그 파일을 **바깥에서도 같은 이름으로** 지운다.
 #   (로컬 폴더(~/ringgo-backups)는 launchd 에서도 목록 보기가 되니 여기가 기준점.
 #    바깥은 목록을 못 보지만 '정확한 경로 rm' 은 되므로, 로컬이 버린 그 이름만 바깥에서 지운다.)

@@ -18851,6 +18851,7 @@ async def shared_photo_upload(req: SharedPhotoUploadRequest) -> dict:
             ),
         )
         photo_id = cur.lastrowid
+        _demote_photo_to_disk(con, photo_id, image_data_url)  # Phase B: 원본 디스크로
         con.commit()
     print(
         f"[shared/photo] share={share_id} uploader={uploader_phone} "
@@ -18888,6 +18889,117 @@ async def shared_photo_upload(req: SharedPhotoUploadRequest) -> dict:
 
 # 🖼️ 협업 사진 썸네일 — 목록은 작게(400px) 보내 빨리 뜨게. 원본은 탭 때 /api/shared/photo 로 1장만.
 #    photo_id 로 메모리 캐시(서버 재시작 시 비움 — 재생성 비용은 20장 수준이라 무시 가능).
+# ─── 📸 사진 디스크 저장 (Phase B 2026-11-29) — team_site_photos 330MB base64 → 디스크 ───
+# 원본은 디스크 파일(image_path=상대 파일명)에, DB엔 400px 썸네일(image_data_url)만.
+# 읽을 때 image_path 있으면 디스크 원본을 다시 data URL 로 재구성 → **앱·API·화질 그대로**(동작 보존).
+# 사생활: static 밖(sitephotos/) — 웹 직접 노출 없음, 인증된 API 로만 반환.
+_SITEPHOTO_DIR = BASE_DIR / "sitephotos"
+_PHOTO_EXT_BY_MIME = {"image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/jpeg": "jpg"}
+_MIME_BY_PHOTO_EXT = {"png": "image/png", "webp": "image/webp", "gif": "image/gif",
+                      "jpg": "image/jpeg", "jpeg": "image/jpeg"}
+
+
+def _parse_data_url(data_url):
+    """(mime, raw_bytes) 반환. 실패하면 (None, None)."""
+    try:
+        import base64 as _b64
+        s = data_url or ""
+        if s.startswith("data:"):
+            head, b64 = s.split(",", 1)
+            mime = head[5:].split(";", 1)[0] or "image/jpeg"
+        else:
+            b64, mime = s, "image/jpeg"
+        return mime, _b64.b64decode(b64)
+    except Exception:
+        return None, None
+
+
+def _thumb_data_url(data_url, maxdim=400):
+    """원본 data URL → maxdim 썸네일 data URL(JPEG). PIL 없거나 실패하면 원본 그대로."""
+    if not data_url or not _PIL_OK:
+        return data_url
+    try:
+        import io as _io, base64 as _b64
+        from PIL import Image as _Img
+        mime, raw = _parse_data_url(data_url)
+        if raw is None:
+            return data_url
+        im = _Img.open(_io.BytesIO(raw)).convert("RGB")
+        im.thumbnail((maxdim, maxdim))
+        buf = _io.BytesIO()
+        im.save(buf, format="JPEG", quality=72)
+        return "data:image/jpeg;base64," + _b64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception:
+        return data_url
+
+
+def _demote_photo_to_disk(con, photo_id, full_data_url):
+    """full base64 → 디스크 파일(image_path) + DB엔 400px 썸네일만. 같은 con 안에서 호출(commit 은 호출부).
+       실패하면 DB 원본 그대로 둔다(데이터 안전 우선)."""
+    if not full_data_url or not _PIL_OK or not photo_id:
+        return
+    try:
+        mime, raw = _parse_data_url(full_data_url)
+        if not raw:
+            return
+        ext = _PHOTO_EXT_BY_MIME.get(mime, "jpg")
+        _SITEPHOTO_DIR.mkdir(parents=True, exist_ok=True)
+        fn = "%s.%s" % (photo_id, ext)
+        (_SITEPHOTO_DIR / fn).write_bytes(raw)
+        thumb = _thumb_data_url(full_data_url, 400) or full_data_url
+        con.execute(
+            "UPDATE team_site_photos SET image_path = ?, image_data_url = ? WHERE photo_id = ?",
+            (fn, thumb, photo_id),
+        )
+    except Exception as e:
+        print("[photo demote] 실패 photo_id=%s: %s: %s" % (photo_id, type(e).__name__, e))
+
+
+def _full_photo_url(image_data_url, image_path):
+    """디스크에 원본 있으면 원본 data URL 재구성, 없으면 DB image_data_url(옛 미이사 행).
+       '원본을 돌려주던' 엔드포인트가 이걸 써서 동작 보존."""
+    try:
+        if image_path:
+            p = _SITEPHOTO_DIR / image_path
+            if p.exists():
+                import base64 as _b64
+                ext = image_path.rsplit(".", 1)[-1].lower() if "." in image_path else "jpg"
+                mime = _MIME_BY_PHOTO_EXT.get(ext, "image/jpeg")
+                return "data:%s;base64,%s" % (mime, _b64.b64encode(p.read_bytes()).decode("ascii"))
+    except Exception as e:
+        print("[photo read] 실패 path=%s: %s: %s" % (image_path, type(e).__name__, e))
+    return image_data_url or ""
+
+
+def _full_photo_bytes_from_row(image_data_url, image_path):
+    """(bytes, mime) — 디스크 원본 우선, 없으면 DB base64 디코드. _web_photo_bytes·team_photo_raw 공용."""
+    import base64 as _b64
+    if image_path:
+        p = _SITEPHOTO_DIR / image_path
+        try:
+            if p.exists():
+                ext = image_path.rsplit(".", 1)[-1].lower() if "." in image_path else "jpg"
+                return p.read_bytes(), _MIME_BY_PHOTO_EXT.get(ext, "image/jpeg")
+        except Exception:
+            pass
+    if image_data_url:
+        mime, raw = _parse_data_url(image_data_url)
+        if raw is not None:
+            return raw, (mime or "image/jpeg")
+    return None, None
+
+
+def _unlink_photo_file(image_path):
+    """디스크 사진 파일 삭제 (삭제 엔드포인트용) — 고아 파일이 다시 쌓이지 않게. 없으면 조용히."""
+    try:
+        if image_path:
+            p = _SITEPHOTO_DIR / image_path
+            if p.exists():
+                p.unlink()
+    except Exception as e:
+        print("[photo unlink] 실패 path=%s: %s: %s" % (image_path, type(e).__name__, e))
+
+
 _COLLAB_THUMB_CACHE = {}
 _COLLAB_THUMB_CACHE_MAX = 2000
 
@@ -18899,23 +19011,11 @@ def _collab_thumb_data_url(photo_id, full_data_url, maxdim=400):
         return cached
     if not _PIL_OK:
         return full_data_url
-    try:
-        import io as _io, base64 as _b64
-        from PIL import Image as _Img
-        payload = full_data_url.split(",", 1)[1] if "," in full_data_url else full_data_url
-        raw = _b64.b64decode(payload)
-        im = _Img.open(_io.BytesIO(raw)).convert("RGB")
-        im.thumbnail((maxdim, maxdim))
-        buf = _io.BytesIO()
-        im.save(buf, format="JPEG", quality=72)
-        thumb = "data:image/jpeg;base64," + _b64.b64encode(buf.getvalue()).decode("ascii")
-        if len(_COLLAB_THUMB_CACHE) > _COLLAB_THUMB_CACHE_MAX:
-            _COLLAB_THUMB_CACHE.clear()
-        _COLLAB_THUMB_CACHE[photo_id] = thumb
-        return thumb
-    except Exception as e:
-        print(f"[shared/photos thumb] 실패 photo_id={photo_id}: {type(e).__name__}: {e}")
-        return full_data_url
+    thumb = _thumb_data_url(full_data_url, maxdim)   # 공용 재사용 (두 벌 방지)
+    if len(_COLLAB_THUMB_CACHE) > _COLLAB_THUMB_CACHE_MAX:
+        _COLLAB_THUMB_CACHE.clear()
+    _COLLAB_THUMB_CACHE[photo_id] = thumb
+    return thumb
 
 
 @app.get("/api/shared/photos")
@@ -18945,7 +19045,7 @@ async def shared_photos_list(
     with db_conn() as con:
         rows = con.execute(
             """
-            SELECT photo_id, member_id, label, image_data_url, note, uploaded_at_ms
+            SELECT photo_id, member_id, label, image_data_url, note, uploaded_at_ms, image_path
             FROM team_site_photos
             WHERE share_id = ? AND uploaded_at_ms > ?
             ORDER BY uploaded_at_ms DESC
@@ -18955,7 +19055,7 @@ async def shared_photos_list(
         ).fetchall()
     photos = []
     for r in rows:
-        photo_id, member_id, label, image_data_url, note, uploaded_at_ms = r
+        photo_id, member_id, label, image_data_url, note, uploaded_at_ms, image_path = r
         mid = member_id or ""
         if mid == "OWNER":
             uploader_kind = "owner"
@@ -18967,9 +19067,11 @@ async def shared_photos_list(
         else:
             uploader_kind = "member"
             uploader_name = "팀원"
-        _out_url = image_data_url or ""
-        if thumb and _out_url:
-            _out_url = _collab_thumb_data_url(photo_id, _out_url)
+        # 목록(thumb)은 썸네일, 그 외는 원본(디스크 재구성) — 기존 동작 보존 (Phase B)
+        if thumb:
+            _out_url = _collab_thumb_data_url(photo_id, image_data_url) if image_data_url else ""
+        else:
+            _out_url = _full_photo_url(image_data_url, image_path)
         photos.append({
             "photo_id": photo_id,
             "label": label or "",
@@ -19006,12 +19108,12 @@ async def shared_photo_get(
             raise HTTPException(403, "권한 없음")
     with db_conn() as con:
         r = con.execute(
-            "SELECT image_data_url FROM team_site_photos WHERE photo_id = ? AND share_id = ?",
+            "SELECT image_data_url, image_path FROM team_site_photos WHERE photo_id = ? AND share_id = ?",
             (photo_id, share_id),
         ).fetchone()
     if not r:
         raise HTTPException(404, "photo 없음")
-    return {"photo_id": photo_id, "image_data_url": r[0] or ""}
+    return {"photo_id": photo_id, "image_data_url": _full_photo_url(r[0], r[1])}
 
 
 # ─── ⑪-bis POST /api/shared/photo/delete ───  (2026-07-07 사장님 — 개별 삭제)
@@ -19054,11 +19156,16 @@ async def shared_photo_delete(req: SharedPhotoDeleteRequest) -> dict:
             uploader = ""
         if requester != uploader:
             raise HTTPException(403, "권한 없음 (올린 본인만 삭제 가능)")
+        _ip = con.execute(
+            "SELECT image_path FROM team_site_photos WHERE photo_id = ? AND share_id = ?",
+            (req.photo_id, share_id),
+        ).fetchone()
         con.execute(
             "DELETE FROM team_site_photos WHERE photo_id = ? AND share_id = ?",
             (req.photo_id, share_id),
         )
         con.commit()
+    _unlink_photo_file(_ip[0] if _ip else None)  # Phase B: 디스크 파일도 지움
     print(f"[shared/photo/delete] share={share_id} photo_id={req.photo_id} by={requester}")
     return {"ok": True}
 
@@ -24781,6 +24888,7 @@ async def team_event_photo(req: TeamPhotoUploadRequest) -> dict:
              json.dumps({"photo_id": photo_id, "label": label}, ensure_ascii=False), now),
         )
         event_id = cur2.lastrowid
+        _demote_photo_to_disk(con, photo_id, data_url)  # Phase B: 원본 디스크로
         con.commit()
     return {"ok": True, "photo_id": photo_id, "event_id": event_id, "label": label}
 
@@ -24814,7 +24922,7 @@ async def team_photos_list(
     photos = [
         {
             "photo_id": r[0], "member_id": r[1], "label": r[2],
-            "image_data_url": r[3], "image_path": r[4],
+            "image_data_url": _full_photo_url(r[3], r[4]), "image_path": r[4],
             "note": r[5], "uploaded_at_ms": r[6],
         }
         for r in rows
@@ -24841,21 +24949,13 @@ async def team_photo_raw(photo_id: int, token: str, w: Optional[int] = None) -> 
         if _now_ms() > expires_at:
             raise HTTPException(410, "만료된 링크")
         ph = con.execute(
-            "SELECT image_data_url, owner_phone FROM team_site_photos WHERE photo_id = ?",
+            "SELECT image_data_url, owner_phone, image_path FROM team_site_photos WHERE photo_id = ?",
             (photo_id,),
         ).fetchone()
-    if not ph or ph[1] != owner_phone or not ph[0]:
+    if not ph or ph[1] != owner_phone or (not ph[0] and not ph[2]):
         raise HTTPException(404, "사진 없음")
-    data_url = ph[0]
-    media = "image/jpeg"
-    b64 = data_url
-    if data_url.startswith("data:"):
-        header, _, b64 = data_url.partition(",")
-        if ";" in header and ":" in header:
-            media = header[header.index(":") + 1:header.index(";")] or media
-    try:
-        raw = base64.b64decode(b64)
-    except (ValueError, binascii.Error):
+    raw, media = _full_photo_bytes_from_row(ph[0], ph[2])  # Phase B: 디스크 원본 우선
+    if raw is None:
         raise HTTPException(500, "이미지 디코드 실패")
     # 썸네일 요청(w) — Pillow 있으면 줄여 보내 더 빠름. 없으면 원본 그대로(안전 폴백).
     if w and _PIL_OK:
@@ -25003,8 +25103,10 @@ async def team_photo_delete(
                 allowed = True
         if not allowed:
             raise HTTPException(403, "삭제 권한이 없어요")
+        _ip = con.execute("SELECT image_path FROM team_site_photos WHERE photo_id = ?", (photo_id,)).fetchone()
         con.execute("DELETE FROM team_site_photos WHERE photo_id = ?", (photo_id,))
         con.commit()
+    _unlink_photo_file(_ip[0] if _ip else None)  # Phase B: 디스크 파일도 지움
     return {"ok": True, "photo_id": photo_id}
 
 
@@ -25108,6 +25210,7 @@ async def owner_site_photo_upload(req: OwnerSitePhotoRequest, request: Request) 
                  customer_phone or None, share_id or None, _wd, client_key),
             )
             photo_id = cur.lastrowid
+        _demote_photo_to_disk(con, photo_id, data_url)  # Phase B: 원본 디스크로
         con.commit()
     print(
         f"[owner_site_photo] owner={owner_phone} "
@@ -25213,7 +25316,7 @@ async def site_photos_by_customer(
                 "photo_id": r[0],
                 "member_id": mid,
                 "label": r[2],
-                "image_data_url": r[3],
+                "image_data_url": _full_photo_url(r[3], r[4]),  # Phase B: 디스크 원본 재구성
                 "image_path": r[4],
                 "note": r[5],
                 "uploaded_at_ms": r[6],
@@ -32252,25 +32355,7 @@ def _web_photo_bytes(photo_id: int, owner: str):
             ).fetchone())
     if not allowed:
         return None, None
-    if data_url:
-        s = data_url
-        mime = "image/jpeg"
-        if s.startswith("data:"):
-            head, _, b64 = s.partition(",")
-            if ":" in head and ";" in head:
-                mime = head[head.index(":") + 1:head.index(";")] or mime
-            s = b64
-        try:
-            return _b64.b64decode(s), mime
-        except Exception:
-            pass
-    if path:
-        try:
-            with open(path, "rb") as f:
-                return f.read(), "image/jpeg"
-        except Exception:
-            return None, None
-    return None, None
+    return _full_photo_bytes_from_row(data_url, path)  # Phase B: 디스크 원본 우선, 없으면 DB base64
 
 
 # ── 앱 → 서버 스케줄 피드 push (B안) ──

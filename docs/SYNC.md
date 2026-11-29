@@ -17346,3 +17346,15 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 배포: 라이브=repo 동일 확인 → 백업 `backup_cache.sh.bak-20261129` → scp → bash -n OK. 격리 테스트(더미 15번째 쌍)로 15→14 양쪽 삭제 검증 통과
 - 참고(오늘 건 아님): cache.db 568M 로 커짐 — `team_site_photos` 330M(사진을 DB에 base64 통째 저장) + `owner_tone` 92M. 나중에 사진을 DB 밖으로 빼면 백업이 훨씬 가벼워짐
 - 폰 확인: 없음(서버/백업 잡). 사장님 액션: 구글드라이브 휴지통 비우기(원하면)
+
+## 2026-11-29 · android (+ server) — 📸 사진 DB→디스크 이사 (Phase B) : cache.db 568M→239M, 백업 433M→192M
+사장님 "ㄱㄱ"(백업 가볍게 — team_site_photos 330MB base64가 DB 비대·백업 무거움의 원인). 원래 설계의 「Phase B 미구현」 완성
+- **원인**: 협업/팀/내현장 사진을 전부 DB(image_data_url base64)에 통째 저장(723장, ~330MB) → 매일 그 큰 DB를 백업 → 무거움
+- **방식(앱·API·화질 무변경, 되돌림 가능)**: 원본은 디스크(`~/ringgo-server/sitephotos/<id>.<ext>`, static 밖·웹 비노출), DB엔 400px 썸네일만. 읽을 때 image_path 있으면 디스크 원본을 다시 data URL 로 재구성(`_full_photo_url`/`_full_photo_bytes_from_row`) → 기존 '원본 주던' 자리 동작 보존
+- 서버 변경(`main.py`): 공용 `_SITEPHOTO_DIR`·`_parse_data_url`·`_thumb_data_url`(기존 `_collab_thumb_data_url`이 이걸 재사용=두벌해소)·`_demote_photo_to_disk`·`_full_photo_url`·`_full_photo_bytes_from_row`·`_unlink_photo_file`. 업로드 3곳(shared/photo·team/event/photo·site-photo/owner-upload) 저장 직후 demote. 읽기 6곳(shared/photos·shared/photo·team/photos·team/photo·site-photos·web/photo) 원본 디스크 재구성. 삭제 2곳 디스크 파일도 unlink(고아 방지)
+- **연결지점(§12-K) 6곳 전부 확인**: 협업목록(thumb/원본 분기)·협업단일·팀목록·팀단일(바이트)·내현장목록(앱이 원본으로 씀)·웹뷰어. 앱 소비 확인: 협업=목록썸네일+photoFull단일 / 내현장=목록 image_data_url을 원본으로(단일없음)→서버가 원본 재구성
+- 배포: GOTCHAS §3. 되돌림 백업 `cache.db.premigration-20261129`(568M, 무결성ok) → difflib 자동추출 13+3 hunk 를 라이브(diverged)에 문자열치환(앵커 유일성 assert) → 서버 py3.9 컴파일 → main.py.bak-20261129-phaseb(+-del) → kickstart → smoke 10/10 (2회)
+- 이사: `migrate_photos.py`(venv PIL). 731장 디스크로, 건너뜀 0. **무손실 바이트검증**(이사전 백업 base64 == 디스크 파일, 샘플 True). 배포된 `_full_photo_url` 실행검증 5/5(반환=원본, DB썸네일 아님). VACUUM: cache.db 568M→239M, team_site_photos 330MB→12MB
+- 백업(`backup_cache.sh`): sitephotos/ 도 바깥 보관 추가 — 매일 통째X, **새 파일만**(로컬 manifest `.photo_offsite_manifest`, 클라우드 목록보기 막힘 회피). 첫 실행 731장(248M) 올림. 새 cache 백업 192M(433M→)
+- 참고: DB 남은 큰 테이블 owner_tone 92M·app_backups_history 65M (별건). 되돌림 백업 cache.db.premigration-20261129 은 며칠 검증 후 삭제 가능
+- 폰 확인: 없음(서버). S9/S23U 에서 협업·현장 사진 크게보기 화질 정상인지 눈으로 보면 더 확실(원본 재구성 경로)
