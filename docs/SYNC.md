@@ -17402,3 +17402,12 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 빌드: assembleRelease BUILD SUCCESSFUL(가드 7종 통과) · assembleDebug 성공 · 액티비티 크래시 없이 resumed 확인(logcat FATAL 없음)
 - ⚠️ 폰 눈확인 **못 함**: 에뮬 디스플레이가 렌더 거부(검정/프레임고정 반복·GPU 불안정), S9 는 무선디버깅 꺼져 오프라인. 코드/빌드/가드/무크래시까지만 확인
 - 폰 확인(남음): **기본앱 아닌 폰**(테스트폰/새 설치)에서 상담함 상단 배너 + 빈화면 잠긴 미리보기 + [켜기]→시스템 다이얼로그. (사장님 메인폰은 이미 기본앱이라 안 보임)
+
+## 2026-11-29 · android (+ server) — 🤖 작업 완료 보고를 텔레그램 '🤖 작업' 방으로
+사장님: "작업 완료된 거 알람 줄 때 텔레그램으로도 줄 수 있어?" → 새 '🤖 작업' 토픽 · 작업 끝낼 때마다 전부 (사장님 택)
+- 방식: **서버 코드 무변경**(라이브 위험 0). 토큰은 맥미니 plist(EnvironmentVariables)에서만 읽음(레포 비밀 0, §6)
+- `server/tg_note.py` (맥미니 ~/ringgo-server/ 에 scp) — plist 에서 TELEGRAM_BOT_TOKEN/GROUP_CHAT_ID 읽어 '🤖 작업' 토픽에 sendMessage. 첫 실행 때 createForumTopic 로 방 생성 + thread_id 를 ~/.ringgo_tg_dev_topic 에 저장(생성됨: thread=30)
+- `tools/tg_note.sh` — Claude Code 가 작업 끝낼 때 `bash tools/tg_note.sh "<요약>"` (stdin 전달이라 한글·이모지·줄바꿈 안전)
+- 테스트: '🤖 작업' 방 개통 + 전송 성공(OK thread=30)
+- 기존 서버 텔레그램 인프라(_telegram_topic growth/health/security)와 **별개 방**이라 서버 자동알림과 안 섞임
+- 폰 확인: 관제실 그룹에 '🤖 작업' 방 + 개통 메시지 보이는지
