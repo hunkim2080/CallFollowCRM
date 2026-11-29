@@ -17381,3 +17381,13 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - **§12-K 연결지점 확인**: 자동분류 쓰는 곳 ChatViewModel 1곳뿐(가드함). ScheduleViewModel(협업사장)·addCategoryAndAssign=비null이라 기존 가드로도 보호. Application:302=죽은코드(if false). AutoCategoryClassifier=no-op. DataBackup=컬럼기반 복원(새칸 영향 없음 — 단 복원시 categoryManualAt 미설정이라 '복원된 수동-미분류 고객'은 재분류 가능, 사소 엣지)
 - 빌드: assembleRelease BUILD SUCCESSFUL(가드 7종·Room 스키마 OK)
 - 폰 확인: S23U에서 그 고객 미분류로 바꾼 뒤 채팅 들락해도 택배로 안 돌아오는지
+
+## 2026-11-29 · android — 📬 택배 '기계문자'가 상담함에 새던 것 → 문자함 택배칩으로 (개인번호도)
+사장님: AI가 택배로 인식하는 건 문자함 택배칩으로 가야지 왜 상담함에 남냐. 원인=개인 010 번호(택배기사 직접 문자)는 "손님일 수도"라 글자판정을 안 거쳐 UNSURE→상담함에 남음
+- 원인(확정): `InboxClassifier.classify` 가 택배사 대표번호/광고만 GENERAL 로 보냄. 택배 낱말 판정(ParcelHeuristics)은 '손님 아님' 게이트 뒤라 개인번호엔 적용 안 됨 → 기사님 "문앞에 두고감" 010 문자가 상담함에 남음
+- fix(안전): `ParcelHeuristics.isParcelMachine` 추가 — **기계말**(운송장·송장·집화·배송완료/출발/중/예정·도착예정·배달완료/예정·출고·수령하실·문앞·무인함·안전장소, **"택배" 단어는 뺌**)이 있으면 개인번호여도 택배. `InboxClassifier.classify` 에 `isParcelMachine → GENERAL` 추가(①저장고객·답장이력은 이미 CONSULT 보호라 안 옴 → 진짜 손님 안 숨김). generalReason 에 "택배" 라벨 추가
+- §12: ParcelHeuristics 한 곳. STRONG = MACHINE + "택배" 로 리팩(두 벌 없음). isParcel(칩 분류·기존)·isParcelMachine(classify 게이트·신규) 역할 분리
+- **"택배" 단어 하나만 있는 건 안 숨김** — 진짜 손님 "택배로 샘플 받을 수 있나요?" 문의 보호(강등 위험 §13)
+- 소급: 앱 시작/스캔 때 classifyLocal 재실행(idempotent)이라 업데이트하면 **이미 샌 것들도 자동 정리**(저장/답장 고객은 그대로 상담함)
+- 빌드: 전체 테스트 통과 + assembleRelease 가드 7종 통과(dup18·size·style·rules 늘어난 곳 0)
+- 폰 확인: S23U 상담함에 택배 기사 문자 안 남고 문자함 택배칩에 뜨는지

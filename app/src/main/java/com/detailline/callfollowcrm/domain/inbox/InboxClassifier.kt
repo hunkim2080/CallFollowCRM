@@ -35,6 +35,10 @@ object InboxClassifier {
         // ② 비고객 확실 → 문자함. 오탐 0 신호만.
         if (NonCustomerHeuristics.isNonPersonalSender(address)) return Verdict.GENERAL
         if (isLikelyAd(body, address)) return Verdict.GENERAL
+        // 📬 택배 '기계 문자'(운송장·문앞·무인함 등 — 사람 손님은 안 쓰는 말)면 개인번호여도 문자함(→택배 칩).
+        //   저장고객·답장이력은 ①에서 이미 CONSULT 로 빠졌으니 여기 안 온다(진짜 손님은 안 숨김).
+        //   "택배" 단어 하나만 있는 건 isParcelMachine 이 안 봄 → 진짜 문의 보호. (2026-11-29 사장님)
+        if (ParcelHeuristics.isParcelMachine(address, body)) return Verdict.GENERAL
 
         // ③ 애매 → 상담함 유지 + Haiku 정정 대상(Phase 2).
         return Verdict.UNSURE
@@ -48,6 +52,7 @@ object InboxClassifier {
             if (d.isNotBlank()) "대표·서비스번호($d)" else "비개인 발신"
         }
         isLikelyAd(body, address) -> "광고"
+        ParcelHeuristics.isParcelMachine(address, body) -> "택배"
         else -> "고객 아님"
     }
 }

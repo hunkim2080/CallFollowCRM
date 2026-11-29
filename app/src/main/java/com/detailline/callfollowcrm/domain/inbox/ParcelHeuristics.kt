@@ -36,14 +36,22 @@ object ParcelHeuristics {
     )
 
     /**
-     * 이 말이 하나라도 있으면 택배. **광고 문자엔 잘 안 나오는 말**만 골랐다.
-     *   ("배송"·"수령"·"발송" 은 광고에도 흔해서 뺐다 — "무료배송", "사은품 발송")
+     * 📬 **기계 말** — 배송 시스템(자동문자)만 쓰고 **사람 손님은 거의 안 쓰는** 말.
+     *   이게 있으면 **개인 010 번호여도** 택배로 본다(택배 기사 직접 문자 잡기). "배송"·"수령"·"발송"
+     *   같은 광고에도 흔한 말, 그리고 **"택배"(손님도 씀)는 뺐다** — 진짜 문의를 숨길 위험.
      */
-    private val STRONG = listOf(
-        "운송장", "송장", "집화", "택배",
+    private val MACHINE = listOf(
+        "운송장", "송장", "집화",
         "배송완료", "배송출발", "배송중", "배송예정", "도착예정", "배달완료", "배달예정",
         "상품이 출고", "출고되었습니다", "수령하실", "문앞", "무인함", "안전장소"
     )
+
+    /**
+     * 이 말이 하나라도 있으면 택배. **광고 문자엔 잘 안 나오는 말**만 골랐다.
+     *   기계 말 + "택배". ("배송"·"수령"·"발송" 은 광고에도 흔해서 뺐다 — "무료배송", "사은품 발송")
+     *   ⚠️ "택배"가 든 이 목록은 **이미 문자함(GENERAL)인 글**의 택배 칩 분류에만 쓴다(포워딩 위험 없음).
+     */
+    private val STRONG = MACHINE + "택배"
 
     private fun digits(address: String): String {
         val raw = address.filter { it.isDigit() }
@@ -62,5 +70,15 @@ object ParcelHeuristics {
         // 택배사 번호면 낱말이 없어도 택배로 본다(발송 알림 형식이 제각각이라).
         // 그 외 번호는 낱말이 있어야 한다 — 8자리라는 것만으론 광고와 못 가른다.
         return fromCarrier || hasWord
+    }
+
+    /**
+     * 📬 **개인번호에도 쓸 수 있는** 택배 판정 — 택배사 번호거나 **기계 말**이 있으면 택배.
+     *   "택배" 단어 하나만 있는 건 **안 잡는다**(손님 문의일 수 있어서). 택배 기사님이 010 으로
+     *   "문앞에 두고 갑니다" 같이 보낸 걸 잡으려는 것. 저장고객·답장번호엔 쓰지 않는다(InboxClassifier 가 보호).
+     */
+    fun isParcelMachine(address: String, body: String): Boolean {
+        val fromCarrier = digits(address) in CARRIER_NUMBERS
+        return fromCarrier || MACHINE.any { body.contains(it) }
     }
 }
