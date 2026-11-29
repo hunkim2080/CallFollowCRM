@@ -155,7 +155,7 @@ class AutoCategoryClassifierTest {
 
         classifier.reclassify(50L)
 
-        verify(categoryRepo, never()).assignCustomer(any(), any())
+        verify(categoryRepo, never()).assignCustomer(any(), any(), any())
     }
 
     @Test
@@ -164,7 +164,7 @@ class AutoCategoryClassifierTest {
 
         classifier.reclassify(999L)
 
-        verify(categoryRepo, never()).assignCustomer(any(), any())
+        verify(categoryRepo, never()).assignCustomer(any(), any(), any())
     }
 
     // ---------- 잔금 자동 계산 = total - deposit ----------
