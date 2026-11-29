@@ -426,6 +426,21 @@ fun ChatScreen(
     var searchQuery by remember { mutableStateOf(initialSearch) }
     var currentMatchIdx by remember { mutableStateOf(0) }
     val renderRows = remember(timelineItems) { withDateDividers(timelineItems) }
+    // 📅 '문자 속 날짜 눌러 일정 등록' 코치 — 날짜 링크 든 대화를 처음 열 때 한 번만. (2026-11-29 사장님 · ScheduleTeach)
+    //   날짜 감지는 linkify 와 같은 MessageEntities 재사용. '본 것'은 prefs.hintSeen 한 칸에 기록(§12).
+    val hasDateLink = remember(messages) {
+        messages.any { m ->
+            com.detailline.callfollowcrm.util.MessageEntities.detect(m.body, m.dateMs)
+                .any { it.type == com.detailline.callfollowcrm.util.MessageEntities.Type.DATE }
+        }
+    }
+    var showDateCoach by remember { mutableStateOf(false) }
+    LaunchedEffect(hasDateLink) {
+        if (hasDateLink && !prefs.hintSeen.contains("coach_date_to_schedule")) {
+            showDateCoach = true
+            prefs.hintSeen = prefs.hintSeen + "coach_date_to_schedule"
+        }
+    }
     val searchMatches = remember(renderRows, searchQuery, recordSummary) {
         val q = searchQuery.trim()
         if (q.isEmpty()) emptyList()
@@ -923,6 +938,10 @@ fun ChatScreen(
                     },
                     onClose = { searchMode = false; searchQuery = "" }
                 )
+            }
+            // 📅 날짜 링크 든 대화 처음 열 때 코치 한 번 — 메시지 영역 바로 위. (2026-11-29 사장님 · ScheduleTeach)
+            if (showDateCoach) {
+                com.detailline.callfollowcrm.presentation.component.ScheduleCoachCard(onClose = { showDateCoach = false })
             }
             androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth()) {  // 메시지 위 페이드용 (2026-10-23 "경계 마찬가지")
             LazyColumn(

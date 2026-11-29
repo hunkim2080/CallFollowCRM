@@ -204,6 +204,8 @@ fun ScheduleScreen(
     }
     // 💰 달력 「금액」 토글 — 기본 꺼둠, 켠 상태는 prefs 한 곳(scheduleShowMoney)에 기억. 셈은 CalendarMoneyLabel.
     var showMoney by remember { mutableStateOf(navPrefs.scheduleShowMoney) }
+    // 📅 '문자 속 날짜로 일정 등록' 더 쉬운 방법 팁 — 빈 날에 한 번만(본 것은 hintSeen). (2026-11-29 사장님 · ScheduleTeach)
+    var showSchedDateTip by remember { mutableStateOf(!navPrefs.hintSeen.contains("sched_date_tip")) }
     fun launchNavigationForAddr(addr: String?) {
         val navApp = com.detailline.callfollowcrm.util.NavApp.fromKey(navPrefs.defaultNavAppKey)
         if (navApp == null) navDialogAddr = addr
@@ -506,6 +508,15 @@ fun ScheduleScreen(
                         item(key = "day-skeleton") { com.detailline.callfollowcrm.presentation.theme.CardListSkeleton() }
                     } else {
                         item(key = "no-schedules") { DayEmpty(onAdd = { onAddSchedule(selectedDayMs) }) }
+                        // 📅 빈 날이면 '문자 날짜 눌러 등록' 더 쉬운 방법 한 번 안내. '직접 추가'(DayEmpty)는 그대로. (2026-11-29 사장님 · ScheduleTeach)
+                        if (showSchedDateTip) {
+                            item(key = "sched-date-tip") {
+                                com.detailline.callfollowcrm.presentation.component.ScheduleTabTip(onClose = {
+                                    navPrefs.hintSeen = navPrefs.hintSeen + "sched_date_tip"
+                                    showSchedDateTip = false
+                                })
+                            }
+                        }
                         // 빈 날이면 앞으로 뭐가 있는지 보여준다 — 날짜 하나씩 눌러보지 않게. (2026-09-21 사장님)
                         item(key = "upcoming") {
                             UpcomingSection(

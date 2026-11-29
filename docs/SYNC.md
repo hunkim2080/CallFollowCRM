@@ -17411,3 +17411,14 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 테스트: '🤖 작업' 방 개통 + 전송 성공(OK thread=30)
 - 기존 서버 텔레그램 인프라(_telegram_topic growth/health/security)와 **별개 방**이라 서버 자동알림과 안 섞임
 - 폰 확인: 관제실 그룹에 '🤖 작업' 방 + 개통 메시지 보이는지
+
+## 2026-11-29 · android — 📅 "문자 속 날짜로 일정 등록" 알려주기 ("더 잘 쓰게" 1호)
+사장님: 처음 쓰는 사람이 일정 등록을 어색해 못 함. 문자 안에서 날짜 눌러 등록되는 걸 알려주고 싶은데 일일이 못 만남 → 코치마크 + 일정탭 유도 (프로토 GRtkkYbdvtYevKPHydonLh 「가」)
+- 기능은 이미 있음: 문자 속 날짜=파란 링크(MessageEntities.detect DATE) → 톡 누르면 "시공일로 등록" 시트. **문제는 눌리는 줄 모름**
+- 구현: 공용 `presentation/component/ScheduleTeach.kt` 신규 — ①`ScheduleCoachCard`(채팅 상단 코치) ②`ScheduleTabTip`(일정탭 빈날 안내). '본 것'은 `prefs.hintSeen` 재사용(§12)
+- ChatScreen: 날짜 링크 든 대화 **처음 열 때** 메시지영역 위 코치 1회(`hasDateLink`=MessageEntities 재사용, key `coach_date_to_schedule`). 등록 시트(②)는 기존 그대로 안 건드림
+- ScheduleScreen: 빈 날에 "더 쉬운 방법" 팁 1회(key `sched_date_tip`). `DayEmpty`(직접 추가)는 그대로 — 막다른 길 없음
+- 브랜드: 글 맨 앞 이모지 금지 규칙(checkBrandCopy) 걸려서 `💡` 제거·`📅`→Icons.DateRange 벡터 아이콘으로 교체
+- 빌드: assembleRelease BUILD SUCCESSFUL(가드 7종 통과·[dup]18 그대로·[rules] OK)
+- ⚠️ 폰 눈확인 **못 함**: 에뮬 디스플레이 렌더 불안정(검정/프레임고정), S9 무선디버깅 꺼져 오프라인
+- 폰 확인(남음): ①날짜 든 문자 대화 처음 열 때 상단 코치 뜨고 [알겠어요]로 닫히는지 ②일정탭 빈 날에 팁 뜨는지. (S9 무선디버깅 켜주시면 바로 캡처)
