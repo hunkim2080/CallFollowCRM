@@ -55,8 +55,11 @@ class CategoryRepository(
         dao.delete(c)
     }
 
-    /** 고객을 카테고리에 박기. categoryId = null 이면 미분류로 되돌림. */
-    suspend fun assignCustomer(customerId: Long, categoryId: Long?) {
-        customerDao.setCategoryId(customerId, categoryId, System.currentTimeMillis())
+    /** 고객을 카테고리에 박기. categoryId = null 이면 미분류로 되돌림.
+     *  manual=true (사장님이 직접 고름, 미분류 포함)면 categoryManualAt 도 찍어 자동 분류가 못 덮게. */
+    suspend fun assignCustomer(customerId: Long, categoryId: Long?, manual: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (manual) customerDao.setCategoryManual(customerId, categoryId, now)
+        else customerDao.setCategoryId(customerId, categoryId, now)
     }
 }

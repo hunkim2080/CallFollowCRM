@@ -66,6 +66,10 @@ interface CustomerDao {
     @Query("UPDATE customers SET categoryId = :categoryId, updatedAt = :now WHERE id = :customerId")
     suspend fun setCategoryId(customerId: Long, categoryId: Long?, now: Long)
 
+    /** 사장님이 **직접** 고른 분류 — categoryManualAt 도 찍어 자동 분류가 못 덮게. (DB v79) */
+    @Query("UPDATE customers SET categoryId = :categoryId, categoryManualAt = :now, updatedAt = :now WHERE id = :customerId")
+    suspend fun setCategoryManual(customerId: Long, categoryId: Long?, now: Long)
+
     @Query("SELECT * FROM customers WHERE scheduledWorkDate IS NOT NULL ORDER BY scheduledWorkDate ASC")
     fun observeScheduled(): Flow<List<CustomerEntity>>
 

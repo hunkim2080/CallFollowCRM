@@ -703,11 +703,10 @@ class CustomerDetailViewModel(
     /** 사장님이 직접 카테고리 박음. null = 미분류로 돌림. */
     fun setCategory(categoryId: Long?) = viewModelScope.launch {
         withContext(NonCancellable) {
-            container.categoryRepository.assignCustomer(customerId, categoryId)
-            // 🔎 분류 저장 계측 (2026-11-25 사장님 "미분류로 바꿔도 다시 들어오면 택배") — 저장 직후 DB 재확인.
-            //   원인(저장 실패 vs 다른 곳서 복원) 잡으면 이 줄 제거. readback 이 넘긴 값과 다르면 복원 범인 추적.
-            val catBack = container.customerRepository.findById(customerId)?.categoryId
-            android.util.Log.i("CatDebug", "setCategory id=$customerId set=$categoryId readback=$catBack")
+            // manual=true — 사장님이 직접 고른 분류(미분류 포함)는 자동 분류가 덮지 않는다.
+            //   (2026-11-25 "미분류로 바꿔도 다시 택배로" 버그 = ChatViewModel 자동재분류가 categoryId==null 을
+            //    '아직 분류 안 됨'으로 보고 '택배' 키워드에 재매칭. categoryManualAt 로 구분해 고침. DB v79)
+            container.categoryRepository.assignCustomer(customerId, categoryId, manual = true)
             markTodayCallsAsHandled()
         }
     }
@@ -728,7 +727,7 @@ class CustomerDetailViewModel(
                     emoji ?: com.detailline.callfollowcrm.util.CategoryEmoji.forName(name)
                 )
             } ?: return@withContext
-            container.categoryRepository.assignCustomer(customerId, entity.id)
+            container.categoryRepository.assignCustomer(customerId, entity.id, manual = true)
             markTodayCallsAsHandled()
         }
     }

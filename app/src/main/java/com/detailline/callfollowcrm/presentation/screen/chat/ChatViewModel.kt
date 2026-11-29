@@ -1705,7 +1705,9 @@ class ChatViewModel(
 
         // 갤메시지 식 카테고리 자동 분류 (휴리스틱 1차) — 사장님이 이미 분류한 고객은 보존.
         //   서버 endpoint 정식 도입 전 임시 substring 매칭. 점수 0 이면 미분류 유지.
-        if (c != null && c.categoryId == null) {
+        //   ⚠️ categoryManualAt != null = 사장님이 **직접 고른** 분류(미분류 포함) → 절대 안 덮는다.
+        //      (이거 없으면 「미분류」로 바꿔도 categoryId==null 이라 여기서 '택배' 키워드에 재매칭돼 되돌아갔다. DB v79)
+        if (c != null && c.categoryId == null && c.categoryManualAt == null) {
             val cats = runCatching {
                 container.categoryRepository.observeAll().first()
             }.getOrDefault(emptyList())

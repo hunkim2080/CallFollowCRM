@@ -17372,3 +17372,12 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 배포: GOTCHAS §3 (derive 1 hunk → 라이브 apply → py3.9 컴파일 → main.py.bak-20261129-tglive → kickstart → smoke 10/10)
 - 검증: 성장방(thread 2)에 테스트 핑 직접 전송 ok=True. 실제 트리거는 release-20261129-1202 가 정식 라이브되면 다음 2시간 폴링 때 문자+텔레그램 동시
 - 폰 확인: 사장님이 📈성장방 테스트 핑 떴는지
+
+## 2026-11-29 · android — 🐛 「미분류로 바꿔도 택배로 되돌아감」 버그 fix (DB v79)
+사장님 신고(사진): 고객 분류를 미분류로 바꿔도 자꾸 택배로 돌아감 (2026-11-25에도 신고·계측만 넣었던 것)
+- **원인(확정)**: `ChatViewModel` 자동분류 가드가 `categoryId == null` 뿐 → 「미분류」(=null)를 '아직 분류 안 됨'으로 보고, 채팅 열 때마다 `CategoryAutoClassifier` 가 대화 속 '택배' 단어에 재매칭 → 택배로 복귀. "수동 미분류"와 "한 번도 분류 안 함"을 구분 못 한 게 뿌리
+- **fix**: `CustomerEntity.categoryManualAt`(Long?) 추가 — 사장님이 **직접 고른** 분류(미분류 포함) 시각. 자동분류 가드 `categoryId==null && categoryManualAt==null` 로. 수동 저장은 `assignCustomer(…, manual=true)`→`setCategoryManual` 로 찍음
+- 변경: CustomerEntity·CustomerDao(setCategoryManual)·CategoryRepository(assignCustomer manual 파라미터)·CustomerDetailViewModel(setCategory/addCategoryAndAssign manual=true, 계측로그 제거)·ChatViewModel(가드)·AppDatabase(v78→79, MIGRATION_78_79 ADD COLUMN categoryManualAt INTEGER nullable)
+- **§12-K 연결지점 확인**: 자동분류 쓰는 곳 ChatViewModel 1곳뿐(가드함). ScheduleViewModel(협업사장)·addCategoryAndAssign=비null이라 기존 가드로도 보호. Application:302=죽은코드(if false). AutoCategoryClassifier=no-op. DataBackup=컬럼기반 복원(새칸 영향 없음 — 단 복원시 categoryManualAt 미설정이라 '복원된 수동-미분류 고객'은 재분류 가능, 사소 엣지)
+- 빌드: assembleRelease BUILD SUCCESSFUL(가드 7종·Room 스키마 OK)
+- 폰 확인: S23U에서 그 고객 미분류로 바꾼 뒤 채팅 들락해도 택배로 안 돌아오는지

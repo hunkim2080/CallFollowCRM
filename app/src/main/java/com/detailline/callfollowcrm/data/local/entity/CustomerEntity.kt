@@ -18,6 +18,13 @@ data class CustomerEntity(
     val name: String? = null,
     /** 사장님 정의 카테고리 (1:1). null = 미분류. AI 자동 분류 + 사장님 수동. */
     val categoryId: Long? = null,
+    /**
+     * 사장님이 **직접** 분류를 고른 시각(ms). null = 손 안 댐(자동 분류 가능).
+     * 「미분류」로 직접 바꾼 것도 '직접 고름'이라 이 값이 찍힌다 →
+     * 자동 분류(ChatViewModel 키워드 매칭)가 그 뒤로 **덮지 않는다.** (DB v79, 2026-11-29)
+     * 이게 없으면 categoryId==null(미분류)을 '아직 분류 안 됨'으로 오해해 '택배'로 자꾸 되돌아갔다.
+     */
+    val categoryManualAt: Long? = null,
     val memo: String = "",
     /**
      * 현장 주소 — 사장님이 직접 등록 (2026-05-28). DB v15.

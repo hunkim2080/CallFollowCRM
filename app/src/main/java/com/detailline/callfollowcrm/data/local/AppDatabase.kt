@@ -72,7 +72,7 @@ import com.detailline.callfollowcrm.data.local.entity.TemplateAttachmentEntity
         com.detailline.callfollowcrm.data.local.entity.AppNotificationEntity::class,
         com.detailline.callfollowcrm.data.local.entity.RepQuestionEntity::class
     ],
-    version = 78,
+    version = 79,
     // Room 스키마를 app/schemas/<DB>/<version>.json 에 보관해 업그레이드 안전성을 검사한다.
     exportSchema = true
 )
@@ -1324,6 +1324,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // v78 -> v79: 「미분류로 바꿔도 택배로 되돌아감」 버그 fix — 사장님이 직접 고른 분류 시각.
+        //   nullable INTEGER (기본 NULL) → 옛 행은 손 안 댐으로 간주(안전). 자동 분류가 이 값 보고 안 덮음.
+        private val MIGRATION_78_79 = object : Migration(78, 79) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `customers` ADD COLUMN `categoryManualAt` INTEGER")
+            }
+        }
+
         private val MIGRATION_59_60 = object : Migration(59, 60) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 runCatching {
@@ -1470,7 +1478,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66, MIGRATION_66_67,
                     MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71, MIGRATION_71_72,
                     MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75, MIGRATION_75_76,
-                    MIGRATION_76_77, MIGRATION_77_78
+                    MIGRATION_76_77, MIGRATION_77_78, MIGRATION_78_79
                 )
                 // v1·v2만 삭제 허용. v3부터는 실패해도 데이터를 지우지 않는다.
                 .fallbackToDestructiveMigrationFrom(1, 2)
