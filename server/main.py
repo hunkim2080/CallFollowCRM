@@ -14120,13 +14120,18 @@ async def internal_play_live(request: Request):
                 "이제 사용자들이 업데이트를 받을 수 있어요.")
     sent = False
     try:
-        await _send_sms_solapi(admin, text, kind="정식배포 알림")
+        await _send_sms_solapi(admin, text, kind="정식배포 알림", announce=False)
         sent = True
     except Exception as e:  # noqa: BLE001
         print(f"[play-live] SMS 실패(다음 폴링 때 재시도): {e}")
-    # 관제실 텔레그램 성장방에도 — 문자와 같은 알림 (2026-11-29 사장님 "텔레그램으로도")
+    # 관제실 텔레그램 성장방 — 깔끔하게 「정식배포 성공 + 버전」만 (2026-11-29 사장님 "오해 소지 없게").
+    #   문자 영수증 📨 는 위 호출만 announce=False 로 껐다 — 번호만 보여 가입문자로 오해됐었다.
+    if first_time:
+        tg_text = f"✅ 정식배포 알림 세팅 완료 · 현재 정식 {label}"
+    else:
+        tg_text = f"✅ 플레이 정식배포 성공! · 버전 {label}"
     try:
-        _fire_bg(_telegram_topic("growth", "🚀 " + text))
+        _fire_bg(_telegram_topic("growth", tg_text))
     except Exception as e:  # noqa: BLE001
         print(f"[play-live] 텔레그램 중계 실패(무시): {e}")
     if sent:
@@ -26888,7 +26893,7 @@ async def _auth_sms_watch(phone: str, message_id: str) -> None:
         print(f"[auth/sms] 확인 실패(무시): {type(e).__name__}: {e}")
 
 
-async def _send_sms_solapi(to_phone: str, text: str, kind: str = "문자") -> str:
+async def _send_sms_solapi(to_phone: str, text: str, kind: str = "문자", announce: bool = True) -> str:
     """SOLAPI 문자 발송. env 없으면 503. 반환 = messageId (없으면 "").
 
     📨 **나가면 슬랙에 한 줄.** (2026-10-03 사장님 "솔라피가 문자가면 슬랙에도 알람이")
@@ -26921,10 +26926,13 @@ async def _send_sms_solapi(to_phone: str, text: str, kind: str = "문자") -> st
         #   ⚠️ 여기까지는 「SOLAPI 가 접수했다」다. **진짜 도착**은 45초 뒤
         #      [_auth_sms_watch] 가 보고, 못 갔으면 📵 로 따로 알린다.
         #      그래서 실패하면 슬랙에 📨 다음 📵 가 온다 — 둘째 줄이 진짜다.
-        _fire_bg(_slack_post(
-            f"📨 *문자 나갔어요* · {kind}\n"
-            f"• 번호: `{_fmt_phone(to_phone)}`"
-        ))
+        # announce=False 면 영수증을 끈다 — 정식배포 알림은 「✅ 정식배포 성공 + 버전」을
+        #   따로 보내서 번호만 보이는 📨 가 가입문자로 오해됐다 (2026-11-29 사장님).
+        if announce:
+            _fire_bg(_slack_post(
+                f"📨 *문자 나갔어요* · {kind}\n"
+                f"• 번호: `{_fmt_phone(to_phone)}`"
+            ))
         # 접수는 됐다. **진짜 갔는지는 뒤에서 따로 확인한다.**
         try:
             body = r.json()
