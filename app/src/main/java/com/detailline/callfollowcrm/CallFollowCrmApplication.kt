@@ -135,7 +135,16 @@ class CallFollowCrmApplication : Application() {
                 container.collabEventCenter.acceptedUpcoming,
                 container.collabEventCenter.collabChanged
             ) { customers, jobs, sites, changed -> listOf(customers, jobs, sites, changed) }
-                .collect { com.detailline.callfollowcrm.widget.TodayWidgetProvider.refresh(this@CallFollowCrmApplication) }
+                .collect {
+                    com.detailline.callfollowcrm.widget.TodayWidgetProvider.refresh(this@CallFollowCrmApplication)
+                    // 📍 '오늘의 현장' 고정 알림도 **같은 변화에 따라** 갱신 — 일정을 옮기거나 취소하면 알림이 즉시 따라온다.
+                    //   전엔 refreshTodaySites 가 앱시작·3h워커·완료·숨기기 때만 돌아, **날짜만 옮기면 옛 현장 알림이 그대로** 남았다.
+                    //   고정 알림(ongoing)이라 손으로 밀 수도 없어 갇혔다. (2026-11-30 사장님: "시공을 내일로 옮겼는데 푸시가 계속 떠있다")
+                    //   위젯이 이미 쓰는 이 구독(편집·완료·건·협업 다 포함)에 한 줄만 더 — 저장소마다 훅을 두지 않는다(§12).
+                    runCatching {
+                        com.detailline.callfollowcrm.service.ReminderWorker.refreshTodaySites(this@CallFollowCrmApplication, container)
+                    }
+                }
         }
 
         appScope.launch {

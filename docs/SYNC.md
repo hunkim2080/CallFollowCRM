@@ -17430,3 +17430,12 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 연결점(§12-K): 영수증 소비처 2곳 다 확인 — 인증번호(announce=True 유지·안 바뀜), 정식배포(announce=False). 🔴실패·📵미도달 알림은 그대로 작동.
 - 배포: GOTCHAS §3 (scp→패치스크립트→로컬 py_compile→업로드→서버 py3.9 compile OK→main.py.bak-20261129-playlive→swap→kickstart→smoke 10/10).
 - 검증: smoke 10/10. 실제 문구는 다음 정식 라이브 감지 때 성장방에 뜸.
+
+## 2026-11-30 18:48 · android — '오늘의 현장' 고정 알림이 일정 옮겨도 안 따라오던 것 수정
+사장님: 오늘 시공을 내일로 옮겼는데 잠금화면 "현대멤피스아파트 104동 901호" 푸시가 계속 떠있음(ongoing이라 손으로 못 뗌)
+- 원인: `refreshTodaySites`(TodaySiteNotifier 갱신)가 **앱시작·3h워커·완료·숨기기** 때만 돎. **날짜만 옮기는 길**(rescheduleJob·updateScheduledWorkDate 등)은 안 부름 → 옛 현장 알림이 그대로 남음
+- 셌다(§12-K 연결점): ①위젯 TodayWidgetProvider = **이미** 반응형 구독(Application line138 combine)으로 자동 갱신 → 안 밀림 ②알림만 그 구독에 안 붙어 있었음 ③홈 '오늘 일정'=live flow라 OK
+- 수정: 저장소마다 훅 새로 달지 않고(§12), 위젯이 쓰는 **그 구독 한 곳**(observeScheduled+observeAll+collab)에 `refreshTodaySites` 한 줄 추가 → 챗·고객상세·일정탭·보류·접수 **모든 경로** 한 번에 해결. CallFollowCrmApplication.kt
+- 끝내기 점검(§13): 느린망=collab getOrDefault(emptyList)+runCatching 소프트 / 빈값=clear() / 연타=post() 멱등·silent·onlyAlertOnce 무스팸
+- 빌드: compileDebugKotlin OK → assembleRelease BUILD SUCCESSFUL(가드 7종 통과·[dup]18·[size]38340·[style]2404·[rules] OK)
+- 폰 확인: **못 함**(S9 무선디버깅 오프라인) → 사장님 폰에서 내부배포 받은 뒤 "일정 옮기면 알림 즉시 따라오는지" 눈확인 필요
