@@ -44,7 +44,7 @@ import com.detailline.callfollowcrm.util.SmsIntentHelper
 /**
  * 🤝 **「내가 공유한 현장」** — 공유받은 현장과 **같은 틀**: [업체별] / [현장순] 세그먼트 + 업체 드릴다운(달별·월 접기). (2026-10-17 사장님 "짝 맞추기")
  *
- *   · 업체별 = **내가 부른 사장님별**([CollabPartnerGroups.groupByPartner] — 상대 번호가 없어 상호로만 묶는다. 수락 전은 「수락 대기」 한 묶음).
+ *   · 업체별 = **내가 부른 사장님별**([CollabPartnerGroups.groupByPartner] — 상대 번호로 묶는다. 수락 전은 「수락 대기」 한 묶음).
  *     줄은 공유받은 쪽과 같은 [PartnerRow](색+글자 아바타 · N곳 · 최근) — 금액 줄은 없다(내가 **준** 일당이라 「받은 일당」이 아니다).
  *   · 현장순 = 달별 + 월 접기([rememberMonthFold]) + [MySharedDetailRow] — 전과 같다.
  *   · 업체 하나 → 「○○ 사장님과 함께한 현장 N곳」 머리 카드 + 그 사장님과 한 현장 달별(공유받은 `openPartner` 와 같은 모양).

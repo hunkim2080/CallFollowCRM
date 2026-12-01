@@ -211,7 +211,7 @@ fun SharedSiteScreen(
         CollabPartnerGroups.merge(CollabPartnerGroups.group(acceptedSites), serverPartners)
     }
     val openPartner = partnerGroups.firstOrNull { it.key == bizPartner }
-    // 내가 공유한 현장 → 내가 부른 사장님별(상호로만 — 상대 번호가 없다). 셈은 CollabPartnerGroups.groupByPartner 한 곳.
+    // 내가 공유한 현장 → 내가 부른 사장님별(상대 번호로 묶음 — 상호 갈려도 번호 같으면 한 업체). 셈은 CollabPartnerGroups.groupByPartner 한 곳.
     val myPartnerGroups = remember(myActiveShared) { CollabPartnerGroups.groupByPartner(myActiveShared) }
     val openMyPartner = if (topMode == "shared") myPartnerGroups.firstOrNull { it.key == myPartner } else null
     BackHandler(enabled = selected != null || selectedMine != null || bizPartner != null || myPartner != null || showTrash) {

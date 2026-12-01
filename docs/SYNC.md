@@ -17439,3 +17439,11 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 끝내기 점검(§13): 느린망=collab getOrDefault(emptyList)+runCatching 소프트 / 빈값=clear() / 연타=post() 멱등·silent·onlyAlertOnce 무스팸
 - 빌드: compileDebugKotlin OK → assembleRelease BUILD SUCCESSFUL(가드 7종 통과·[dup]18·[size]38340·[style]2404·[rules] OK)
 - 폰 확인: **못 함**(S9 무선디버깅 오프라인) → 사장님 폰에서 내부배포 받은 뒤 "일정 옮기면 알림 즉시 따라오는지" 눈확인 필요
+
+## 2026-12-01 19:58 · android — 내가 공유한 현장 '업체별'을 상대 번호 기준으로 묶기
+사장님: 같은 상대 번호인데 상호가 한 글자 달라 업체가 두 줄로 쪼개짐. "번호 기준이어야 하는데 상호 기준 같다"
+- 원인: CollabPartnerGroups.groupByPartner 가 partnerName 으로만 묶음. 옛 전제(by-me 엔 상대 번호 없음)가 낡음 — invite 때 partner_phone 을 넣어 by-me 에도 상대 번호가 있다(SharedSite.partnerPhone)
+- 수정: groupByPartner 를 상대 번호로 묶게(partnerKeyOf). 번호 없는 옛 현장만 상호 폴백. 수락 전(상호 없음)은 번호 있어도 「수락 대기」 유지. 번호로 묶여 상호 여럿이면 최근 상호로 표기
+- 연결점(§12-K): 드릴다운은 g.key 자기완결이라 키형식 변경 안전. received 쪽 group/merge 안 건드림. 주석 2곳+CLAUDE.md §12 표 갱신
+- 시험: CollabPartnerGroupsTest 2개 추가(가짜 데이터). testReleaseUnitTest OK. assembleRelease 가드 7종 통과
+- 폰 확인: 못 함(여러 사장 공유 있어야 재현) → 내부배포 뒤 '내가 공유한 현장>업체별' 한 줄로 합쳐지는지 눈확인

@@ -150,14 +150,40 @@ class CollabPartnerGroupsTest {
 
     // ── 내가 공유한 현장 → 내가 부른 사장님별 (이름만 있다) ─────────
 
-    private fun mine(id: String, partner: String?, ms: Long, wage: Int? = 10, done: Boolean = true, status: String = "accepted") =
+    private fun mine(id: String, partner: String?, ms: Long, wage: Int? = 10, done: Boolean = true, status: String = "accepted", pPhone: String? = null) =
         SharedSite(
-            shareId = id, ownerPhone = "010-0000-0000", ownerName = "나", partnerName = partner, title = "현장 $id", addr = null,
+            shareId = id, ownerPhone = "010-0000-0000", ownerName = "나", partnerName = partner, partnerPhone = pPhone, title = "현장 $id", addr = null,
             scheduledAtMs = ms, timeLabel = null, workSummary = null, dailyWage = wage, memo = null,
             status = status,
             progress = if (done) SharedSiteRepository.Progress.COMPLETED else SharedSiteRepository.Progress.ASSIGNED,
             createdAtMs = ms - 86_400_000L
         )
+
+    @Test
+    fun `내가 공유한 현장 - 번호가 같으면 상호가 갈려도 한 업체`() {
+        // 사장님 폰(2026-12-01): 같은 번호인데 상호가 한 글자 갈려("코트"/"로트") 두 줄로 쪼개졌다.
+        val g = CollabPartnerGroups.groupByPartner(listOf(
+            mine("a", "가나줄눈 코트", at(2026, 11, 27), pPhone = "010-0000-1111"),
+            mine("b", "가나줄눈 로트", at(2026, 11, 13), pPhone = "01000001111")  // 번호 모양만 다름(하이픈 없음)
+        ))
+        assertEquals("번호 같으면 한 업체", 1, g.size)
+        assertEquals(2, g.single().count)
+        assertEquals("가장 최근(11/27) 현장의 상호로 적는다", "가나줄눈 코트", g.single().name)
+        assertEquals(false, g.single().pending)
+    }
+
+    @Test
+    fun `내가 공유한 현장 - 수락 전은 번호가 있어도 「수락 대기」로`() {
+        // invite 때 상대 번호를 넣으므로 수락 전에도 번호는 있다. 상호(partnerName)가 없으면 아직 수락 전.
+        val g = CollabPartnerGroups.groupByPartner(listOf(
+            mine("a", "가나줄눈", at(2026, 11, 20), pPhone = "010-0000-1111"),
+            mine("b", null, at(2026, 11, 3), status = "pending", pPhone = "010-0000-2222"),
+            mine("c", "", at(2026, 11, 1), status = "pending", pPhone = "010-0000-3333")
+        ))
+        assertEquals(listOf(CollabPartnerGroups.PENDING, "가나줄눈"), g.map { it.name })
+        assertTrue(g.first().pending)
+        assertEquals(2, g.first().count)   // 번호가 서로 달라도 '수락 대기'는 한 묶음
+    }
 
     @Test
     fun `내가 공유한 현장은 상대 상호로 묶인다 - 번호가 없어도`() {

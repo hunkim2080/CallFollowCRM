@@ -90,23 +90,31 @@ object CollabPartnerGroups {
             }
             .sortedByDescending { it.recentMs }
 
+    /** 「내가 공유한 현장」에서 아직 수락 전 묶음의 열쇠. */
+    private const val PENDING_KEY = "pending|"
+
     /**
      * 「내가 공유한 현장」(by-me) → **내가 부른 사장님별**. (2026-10-17 사장님 "공유받은과 짝 맞추기")
      *
-     *   [group] 과 **뜻이 다르다**(§12-I): 공유받은 현장엔 주인 번호가 있지만, 내가 공유한 현장엔 상대 번호가 없고
-     *   **상대 상호(`partnerName`)만** 있다(수락 전엔 null). 그래서 이름으로만 가른다.
-     *   · 이름이 비면(아직 수락 전) **「수락 대기」 한 묶음**([PENDING], `pending=true`) — 맨 위. 기다리는 게 제일 급한 일이다.
-     *   · 나머지는 최근 현장이 위([group] 과 같은 순서).
+     *   [group] 과 가르는 잣대가 같다(§12-I): **상대 번호**로 묶는다. 상호(`partnerName`)가
+     *   "탄성코트"/"탄성로트"처럼 한 글자 갈려 와도 **번호가 같으면 한 업체**다.
+     *   (2026-12-01 사장님 "번호 기준이어야 하는데 상호 기준인 것 같다" — 전엔 상호로만 가르던 자리라 두 줄로 쪼개졌다.)
+     *   공유 보낼 때(`invite`) 상대 번호를 이미 넣으므로 수락 전에도 번호는 있다. 수락 여부는 상호 유무로 가른다.
+     *   · 아직 수락 전(상대 상호가 아직 없음) → **「수락 대기」 한 묶음**([PENDING], `pending=true`) — 맨 위. 기다리는 게 제일 급한 일이다.
+     *   · 드물게 번호가 없는 옛 현장은 상호로 묶는다(폴백).
+     *   · 번호로 묶여 상호가 여럿이면 **가장 최근 현장의 상호**로 적는다.
      *   · [Group.wageSum] 은 여기서도 완료 건의 일당 합(내가 **준** 일당) — 화면이 「받은 일당」이라 적으면 안 된다.
      */
     fun groupByPartner(sites: List<SharedSite>): List<Group> {
-        val groups = sites.groupBy { it.partnerName?.trim().orEmpty() }
-            .map { (name, list) ->
-                val pending = name.isEmpty()
+        val groups = sites.groupBy { partnerKeyOf(it) }
+            .map { (key, list) ->
+                val pending = key == PENDING_KEY
+                // 번호로 묶여 상호가 여럿일 수 있다 — 화면에 적을 이름은 가장 최근 현장의 상호로.
+                val recent = list.maxByOrNull { maxOf(it.scheduledAtMs, it.createdAtMs) } ?: list.first()
                 Group(
-                    key = if (pending) "pending|" else "partner|$name",
-                    phoneKey = "",
-                    name = if (pending) PENDING else name,
+                    key = key,
+                    phoneKey = PhoneKey.of(recent.partnerPhone),
+                    name = if (pending) PENDING else displayName(recent.partnerName, recent.partnerPhone),
                     count = list.size,
                     recentMs = list.maxOf { maxOf(it.scheduledAtMs, it.createdAtMs) },
                     wageSum = wageOf(list),
@@ -115,6 +123,19 @@ object CollabPartnerGroups {
                 )
             }
         return groups.sortedWith(compareByDescending<Group> { it.pending }.thenByDescending { it.recentMs })
+    }
+
+    /**
+     * 내가 공유한 현장의 업체 열쇠.
+     *   · 상대 상호가 아직 없음(수락 전) → [PENDING_KEY] 한 묶음.
+     *   · 수락됨 → **상대 번호**로 묶는다(상호가 갈려 와도 번호 같으면 한 업체).
+     *   · 번호가 없는 옛 현장만 상호로 묶는다.
+     */
+    private fun partnerKeyOf(s: SharedSite): String {
+        if (s.partnerName.isNullOrBlank()) return PENDING_KEY
+        val phone = s.partnerPhone?.filter { it.isDigit() }.orEmpty()
+        return if (phone.isNotEmpty()) "partnerPhone|${PhoneKey.of(s.partnerPhone)}"
+        else "partnerName|${s.partnerName!!.trim()}"
     }
 
     /**
