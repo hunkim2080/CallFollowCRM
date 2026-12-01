@@ -31839,6 +31839,12 @@ async def diagnostics_report(req: DiagnosticsReport, request: Request) -> dict:
     report = (req.report or "").strip()
     if not report:
         raise HTTPException(400, "report 필요")
+    # 🔇 옛 버전 노이즈 차단 — '강제종료 자동감지 + 메모리 부족/자원 과다'는 OS 집안일(앱 고장 아님).
+    #   앱은 11/28부터 안 보내지만 옛 버전(v0.2.2847 등)이 계속 보낸다. 서버가 최종 문지기 → 저장·알림 전에 조용히 버린다.
+    #   (진짜 크래시·ANR·네이티브는 통과. 앱 근거: CrashCatcher.ABNORMAL) (2026-12-01 사장님)
+    _diag_blob = (req.note or "") + "\n" + report
+    if ("강제종료 자동감지" in _diag_blob) and (("메모리 부족" in _diag_blob) or ("자원 과다" in _diag_blob)):
+        return {"ok": True, "skipped": "os_housekeeping"}
     # 🔒 인증 없는 길 — 한 IP 가 하루 30번까지만(5MB×N 디스크·슬랙 폭주 차단). 진짜 신고는 몇 번이면 끝.
     if not _ip_day_quota(_client_ip(request), "diag", 30):
         raise HTTPException(429, "신고가 많아 잠시 뒤 다시 시도해 주세요")
