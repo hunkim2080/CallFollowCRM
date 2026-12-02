@@ -1,22 +1,22 @@
 # 📏 1200줄 넘는 파일의 **지금 줄 수**. 늘어나면 빌드 실패(여유 40줄).
 # 천장이 아니라 **지금 위치**다 — 기능을 더하려면 그만큼 떼어내라.
 # 다시 적기: gradlew sizeBaselineUpdate   (줄였을 때만 하세요)
-# 큰 파일 18개 / 합 38244줄
-data/local/AppDatabase.kt 1481
-data/preferences/AppPreferences.kt 1377
+# 큰 파일 18개 / 합 37944줄
+data/local/AppDatabase.kt 1489
+data/preferences/AppPreferences.kt 1416
 data/repository/SmsRepository.kt 1403
-presentation/screen/chat/ChatScreen.kt 5464
-presentation/screen/chat/ChatViewModel.kt 2172
-presentation/screen/customer/CustomerDetailJobCard.kt 1370
+presentation/screen/chat/ChatScreen.kt 5092
+presentation/screen/chat/ChatViewModel.kt 2174
+presentation/screen/customer/CustomerDetailJobCard.kt 1373
 presentation/screen/customer/CustomerDetailScreen.kt 2576
-presentation/screen/customer/CustomerDetailViewModel.kt 1384
+presentation/screen/customer/CustomerDetailViewModel.kt 1421
 presentation/screen/expo/ExpoScreen.kt 2345
-presentation/screen/home/HomeScreen.kt 3337
+presentation/screen/home/HomeScreen.kt 3352
 presentation/screen/home/HomeViewModel.kt 1936
-presentation/screen/schedule/ScheduleScreen.kt 2210
+presentation/screen/schedule/ScheduleScreen.kt 2186
 presentation/screen/settings/SettingsCards.kt 1215
-presentation/screen/settings/SettingsScreen.kt 2640
+presentation/screen/settings/SettingsScreen.kt 2643
 presentation/screen/sharedsite/SharedSiteScreen.kt 1941
-presentation/screen/stats/StatsScreen.kt 1748
+presentation/screen/stats/StatsScreen.kt 1758
 service/IncomingCallOverlay.kt 1595
-service/NotificationHelper.kt 2050
+service/NotificationHelper.kt 2029

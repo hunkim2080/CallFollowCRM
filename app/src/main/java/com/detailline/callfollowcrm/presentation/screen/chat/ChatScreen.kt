@@ -298,6 +298,9 @@ fun ChatScreen(
     val callSummaries by viewModel.callSummaries.collectAsState()
     // 「다시 요약」을 누른 통화 — 확인 창을 띄우고, 예면 처음부터 다시 요약한다.
     var redoTarget by remember { mutableStateOf<com.detailline.callfollowcrm.data.local.entity.CallRecordEntity?>(null) }
+    // 통화 상세 시트에서 지금 열린 통화(id). null 이면 닫힘. 좌우로 쓸면 이 고객의 다른 통화로 넘어간다.
+    //   (2026-12-02 사장님 "쓸어넘기면 다음 통화" — CallDetailPagerSheet)
+    var openCallRecordId by remember { mutableStateOf<Long?>(null) }
     // 서버에서 요약 중인 통화 시각 — 통화카드가 "요약 중…" 스피너 표시.
     val summarizingTimes by viewModel.summarizingRecordedAt.collectAsState()
     // 자동요약 ON + 녹음폴더 연결이면, 방금 끝난 통화 카드에 미리 "요약 중…"을 띄운다(워커가 ~15~40초 뒤 돌아서
@@ -426,6 +429,41 @@ fun ChatScreen(
     var searchQuery by remember { mutableStateOf(initialSearch) }
     var currentMatchIdx by remember { mutableStateOf(0) }
     val renderRows = remember(timelineItems) { withDateDividers(timelineItems) }
+    // 한 통화의 파생 상태(요약·요약중·다시요약중·녹음·녹음없음) — **한 곳에서** 센다.
+    //   채팅 통화카드와 통화상세 시트(CallDetailPagerSheet)가 같은 셈을 쓴다(두 벌 금지 §12).
+    val callViewFor: (com.detailline.callfollowcrm.data.local.entity.CallRecordEntity) -> CallCardView = { rec ->
+        val win = 10 * 60 * 1000L
+        val callStart = rec.startedAt ?: rec.endedAt
+        val matched = recordSummary[rec.id]
+        val recType = runCatching { com.detailline.callfollowcrm.domain.model.CallType.valueOf(rec.callType) }.getOrNull()
+        val recSummarizable = recType != com.detailline.callfollowcrm.domain.model.CallType.MISSED &&
+            recType != com.detailline.callfollowcrm.domain.model.CallType.REJECTED &&
+            rec.duration > 0
+        val autoPending = autoSummaryActive && recSummarizable &&
+            (nowTick.value - rec.endedAt) in 0..(4 * 60 * 1000L)
+        val serverBusy = summarizingTimes.any { r -> r >= callStart - win && r <= rec.endedAt + win }
+        val callRec = recordingFor[rec.id]
+        CallCardView(
+            summary = matched,
+            summarizing = serverBusy || (matched == null && autoPending),
+            redoing = serverBusy && matched != null,   // 요약이 이미 있는데 또 돌면 = 다시 요약
+            audioUri = callRec?.fileUri,
+            audioDurationMs = callRec?.duration,
+            noRecordingHere = rec.id in noRecording,
+            noRecordingWhy = noRecordingWhy,
+        )
+    }
+    // 이 고객의 통화들 — 시간 오름차순, 상세가 열리는 것만(부재중·거절 제외). 좌우로 쓸어 넘길 목록.
+    val callList = remember(renderRows) {
+        renderRows.filterIsInstance<ChatTimelineItem.Call>()
+            .map { it.record }
+            .filter {
+                val t = runCatching { com.detailline.callfollowcrm.domain.model.CallType.valueOf(it.callType) }.getOrNull()
+                t != com.detailline.callfollowcrm.domain.model.CallType.MISSED &&
+                    t != com.detailline.callfollowcrm.domain.model.CallType.REJECTED
+            }
+            .sortedBy { it.startedAt ?: it.endedAt }
+    }
     // 📅 '문자 속 날짜 눌러 일정 등록' 코치 — 날짜 링크 든 대화를 처음 열 때 한 번만. (2026-11-29 사장님 · ScheduleTeach)
     //   날짜 감지는 linkify 와 같은 MessageEntities 재사용. '본 것'은 prefs.hintSeen 한 칸에 기록(§12).
     val hasDateLink = remember(messages) {
@@ -1026,66 +1064,14 @@ fun ChatScreen(
                                 )
                             }
                             is ChatTimelineItem.Call -> {
-                                // 통화↔요약 1:1 배정 결과(recordSummary)에서 이 통화의 요약을 가져온다.
-                                //   (이전엔 firstOrNull 로 ±10분 겹침 매칭 → 가까운 두 통화가 같은 요약 공유 표시 버그.)
-                                val win = 10 * 60 * 1000L
-                                val callStart = ti.record.startedAt ?: ti.record.endedAt
+                                // 컴팩트 카드는 요약(태그·할 일·검색)만 알면 된다. 요약중·녹음 등 상세 판정은
+                                //   탭해서 열리는 시트(CallDetailPagerSheet)가 callViewFor 로 한 곳에서 센다 — 두 벌 금지(§12).
                                 val matched = recordSummary[ti.record.id]
-                                // 서버 요약 진행 중인 녹음이 이 통화 시간대와 겹치면 스피너.
-                                //   + 방금 끝난(≤4분) 요약 가능한 통화는 자동요약 워커가 곧 도므로 미리 스피너(정적 '요약하기' 대신). (2026-06-20 사장님)
-                                val recType = runCatching { com.detailline.callfollowcrm.domain.model.CallType.valueOf(ti.record.callType) }.getOrNull()
-                                val recSummarizable = recType != com.detailline.callfollowcrm.domain.model.CallType.MISSED &&
-                                    recType != com.detailline.callfollowcrm.domain.model.CallType.REJECTED &&
-                                    ti.record.duration > 0
-                                val autoPending = autoSummaryActive && recSummarizable &&
-                                    (nowTick.value - ti.record.endedAt) in 0..(4 * 60 * 1000L)
-                                // 서버가 이 통화를 지금 돌리고 있나. **요약이 이미 있어도** 켜야 한다 —
-                                //   「다시 요약」은 요약이 있는 카드에서 누르는 것이라, 예전엔
-                                //   matched == null 조건에 걸려 아무 표시도 안 났다. (2026-09-25 사장님)
-                                val serverBusy = summarizingTimes.any { r ->
-                                    r >= callStart - win && r <= ti.record.endedAt + win
-                                }
-                                val summarizing = serverBusy || (matched == null && autoPending)
-                                // 이미 요약이 있는데 또 돌고 있다 = 다시 요약. 문구를 달리 한다.
-                                val redoing = serverBusy && matched != null
-                                val callRec = recordingFor[ti.record.id]
                                 CallSegment(
-                                    noRecordingHere = ti.record.id in noRecording,
-                                    noRecordingWhy = noRecordingWhy,
                                     record = ti.record,
                                     summary = matched,
-                                    isSummarizing = summarizing,
-                                    isRedoing = redoing,
-                                    audioUri = callRec?.fileUri,
-                                    audioDurationMs = callRec?.duration,
-                                    onUseAsDraft = { msg ->
-                                        // 이미 들어와 있으면 또 붙이지 않는다 — 눌러도 반응이 없어 보여
-                                        //   두 번 누르면 같은 글이 두 번 들어가던 것. (2026-09-17)
-                                        setInput(
-                                            when {
-                                                input.isBlank() -> msg
-                                                input.contains(msg) -> input
-                                                else -> input + "\n" + msg
-                                            }
-                                        )
-                                        // 요약 카드(위)에서 눌러도 입력칸(맨 아래)으로 쫙 내려가 '여기 썼구나' 바로 보이게.
-                                        //   reverseLayout=true → index 0 = 맨 아래(최신·입력칸). 어색한 토스트 대신 실제 이동+포커스로. (2026-09-01 사장님)
-                                        scope.launch {
-                                            runCatching { listState.animateScrollToItem(0) }
-                                            runCatching { composerFocusRequester.requestFocus() }
-                                        }
-                                    },
-                                    onSummarizeCall = {
-                                        // 동의 전이면 **여기서 바로** 묻는다 — 설정까지 찾아가게 하지 않는다.
-                                        //   (2026-09-17 사장님: "이 통화요약 하기 눌러도 그 동의 창이 나왔으면 더 전환이 빠르겠다")
-                                        if (prefs.callSummaryConsented) viewModel.summarizeCall(ti.record, context)
-                                        else pendingSummarizeRecord = ti.record
-                                    },
-                                    onEditSummary = { newText -> matched?.let { viewModel.updateCallSummary(it, newText) } },
+                                    onOpen = { openCallRecordId = ti.record.id },
                                     onToggleTodo = { todo -> matched?.let { viewModel.toggleCallTodo(it, todo) } },
-                                    onRedoSummary = { redoTarget = ti.record },
-                                    recordingConnected = recordingConnected,
-                                    onConnectRecording = onOpenRecordingSettings,
                                     highlight = hlQuery,
                                     isCurrentMatch = isCurrentMatch
                                 )
@@ -1700,6 +1686,42 @@ fun ChatScreen(
                     onClick = { redoTarget = null }
                 ) { Text("취소", color = TossTextSecondary) }
             }
+        )
+    }
+
+    // 통화 상세 시트 — 탭한 통화에서 열리고, 좌우로 쓸면 이 고객의 다른 통화로 넘어간다.
+    //   그리는 내용·콜백은 CallDetailPagerSheet 한 곳(두 벌 금지 §12). (2026-12-02 사장님)
+    openCallRecordId?.let { startId ->
+        CallDetailPagerSheet(
+            calls = callList,
+            startRecordId = startId,
+            viewFor = callViewFor,
+            recordingConnected = recordingConnected,
+            onUseAsDraft = { msg ->
+                // 이미 들어와 있으면 또 붙이지 않는다 — 두 번 눌러 같은 글이 두 번 들어가던 것. (2026-09-17)
+                setInput(
+                    when {
+                        input.isBlank() -> msg
+                        input.contains(msg) -> input
+                        else -> input + "\n" + msg
+                    }
+                )
+                // 입력칸(맨 아래)으로 내려가 '여기 썼구나' 바로 보이게. reverseLayout → index 0 = 맨 아래. (2026-09-01)
+                scope.launch {
+                    runCatching { listState.animateScrollToItem(0) }
+                    runCatching { composerFocusRequester.requestFocus() }
+                }
+            },
+            onSummarizeCall = { rec ->
+                // 동의 전이면 여기서 바로 묻는다 — 설정까지 찾아가게 하지 않는다. (2026-09-17 사장님)
+                if (prefs.callSummaryConsented) viewModel.summarizeCall(rec, context)
+                else pendingSummarizeRecord = rec
+            },
+            onEditSummary = { s, newText -> viewModel.updateCallSummary(s, newText) },
+            onToggleTodo = { s, todo -> viewModel.toggleCallTodo(s, todo) },
+            onRedoSummary = { rec -> redoTarget = rec },
+            onConnectRecording = onOpenRecordingSettings,
+            onDismiss = { openCallRecordId = null },
         )
     }
 
@@ -2396,41 +2418,18 @@ private fun ChatDateDivider(label: String) {
 private fun CallSegment(
     record: com.detailline.callfollowcrm.data.local.entity.CallRecordEntity,
     summary: com.detailline.callfollowcrm.data.local.entity.CallSummaryEntity? = null,
-    isSummarizing: Boolean = false,
-    /** 이미 요약이 있는데 **또** 돌고 있다 = 사장님이 [다시 요약]을 누른 것. 문구가 달라진다. */
-    isRedoing: Boolean = false,
-    audioUri: String? = null,
-    audioDurationMs: Long? = null,
-    onUseAsDraft: (String) -> Unit = {},
-    onSummarizeCall: () -> Unit = {},
-    onEditSummary: (String) -> Unit = {},
+    /** 탭하면 통화 상세 시트를 연다 — 이 고객 통화를 좌우로 넘기는 페이저(CallDetailPagerSheet). */
+    onOpen: () -> Unit = {},
     onToggleTodo: (String) -> Unit = {},
-    /** 「다시 요약」 — 요약이 엉뚱할 때 처음부터 다시. 녹음이 연결돼 있을 때만 보인다. */
-    onRedoSummary: () -> Unit = {},
-    recordingConnected: Boolean = true,
-    onConnectRecording: () -> Unit = {},
-    /** 찾아봤는데 **녹음이 없던** 통화인가. (2026-09-28 사장님) */
-    noRecordingHere: Boolean = false,
-    /** 왜 못 찾았는지 한 줄. null 이면 일반적인 안내. */
-    noRecordingWhy: String? = null,
     /** 대화 안 검색 — 이 통화가 걸렸을 때 걸린 글자에 형광펜. 문자 말풍선과 같은 자(highlightBody). (2026-11-06 사장님 "그 통화에서 보여야") */
     highlight: String = "",
     /** ▲▼ 로 지금 보고 있는 매칭인가 — 진한 형광펜. */
     isCurrentMatch: Boolean = false
 ) {
-    // 사장님이 잘못된 통화 요약을 직접 고치는 인라인 편집 상태. (2026-06-23 사장님)
-    var editing by remember(summary?.id) { mutableStateOf(false) }
-    var editText by remember(summary?.id) { mutableStateOf("") }
-    // 탭재생 — 요약의 시각·전문 말풍선 **둘 다** 이걸 쓴다. 그래서 요약보다 위에서 만든다.
-    //   tick 은 같은 데를 또 눌러도 다시 트리거되게. (2026-08-20 / 2026-09-25 사장님)
-    var seekReqMs by remember(summary?.id) { mutableStateOf<Int?>(null) }
-    var seekReqTick by remember(summary?.id) { mutableStateOf(0) }
     val type = runCatching {
         com.detailline.callfollowcrm.domain.model.CallType.valueOf(record.callType)
     }.getOrNull()
-    // 통화 = 딥 티얼(답한통화)/코랄(부재중), 메시지 파랑과 색 구분. 컴팩트 기본·탭하면 상세 펼침. (2026-08-14 사장님·Gemini)
-    val teal = Color(0xFF1E6E6A); val tealDark = Color(0xFF154D4A)
-    val tealBg = AppTheme.colors.bg; val tealLine = Color(0xFFD6E6E4)
+    // 통화 컴팩트 카드 — 한 줄로 조용히. 탭하면 상세 시트가 올라온다. (2026-08-14 사장님·Gemini)
     val label = when (type) {
         com.detailline.callfollowcrm.domain.model.CallType.INCOMING -> "수신 통화"
         com.detailline.callfollowcrm.domain.model.CallType.OUTGOING -> "발신 통화"
@@ -2454,7 +2453,6 @@ private fun CallSegment(
             listOfNotNull(summary?.space, summary?.problem, summary?.schedule)
         }.map { it.trim() }.filter { it.isNotBlank() }.take(3)
     }
-    val transcript = summary?.transcriptText?.trim()?.takeIf { it.isNotBlank() }
     // 🔎 대화 안 검색 — 이 통화가 걸렸으면 **걸린 문장 한 줄**을 뽑는다. 진짜 말(전사)을 맨 앞에.
     //   스니펫 셈은 전역 검색과 같은 공용(SearchSnippet). "그 통화에서 보여야" (2026-11-06 사장님)
     val searchQ = highlight.trim()
@@ -2468,8 +2466,6 @@ private fun CallSegment(
             searchQ
         )
     }
-    // 프로토 08352d6e: 통화카드 탭 → 아래에서 통화상세 '시트'가 올라옴(인라인 펼침 X). (2026-08-15 사장님 지적 재수정)
-    var sheetOpen by remember(record.id, summary?.id) { mutableStateOf(false) }
     // 프로토 .chat-call — 전체폭 teal 카드 + cc-ch(아이콘·유형·시각) + 에이닷 요약 버튼.
     // 통화 카드 = **한 줄**. 목록에서 알아야 할 건 "언제 몇 분 통화했나" 하나다. (2026-09-20 사장님)
     //   태그는 **그대로 붙여두되** 아주 연한 딱지(흰 면 + 테두리 한 줄)로 — 눌러야 할 것처럼 보이지 않게.
@@ -2482,7 +2478,7 @@ private fun CallSegment(
             .clip(RoundedCornerShape(12.dp))
             .background(if (isMissed) Color(0xFFFCF3F1) else AppTheme.colors.surface)
             .then(if (isMissed) Modifier.border(1.dp, Color(0xFFF0D6D1), RoundedCornerShape(12.dp)) else Modifier)
-            .then(if (hasDetail) Modifier.clickable { sheetOpen = true } else Modifier)
+            .then(if (hasDetail) Modifier.clickable { onOpen() } else Modifier)
             .padding(horizontal = 11.dp, vertical = 9.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2551,398 +2547,6 @@ private fun CallSegment(
             //   **손으로 이미 되는 일**이었다. 부재중 카드는 "이때 전화 놓쳤음" 표시로만 둔다.
         }
         // (태그는 위 제목 아래로 옮겼다 — 아이콘 옆 글자 블록 안. 2026-09-20)
-        // 탭하면 아래에서 통화상세 '시트'가 올라옴 — 프로토 08352d6e .sheet(bottom sheet). (2026-08-15 재수정)
-        if (sheetOpen && hasDetail) {
-            ModalBottomSheet(
-                onDismissRequest = { sheetOpen = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                containerColor = Color.White,
-                tonalElevation = 0.dp
-            ) {
-        Column(
-            Modifier.fillMaxWidth()
-                .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .bottomBarClearance(extra = 20.dp)
-        ) {
-            // shead — 📞 통화 · 길이 · 시각 (프로토 .shead)
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
-                Box(Modifier.size(32.dp).clip(RoundedCornerShape(50)).background(callIconBg), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Phone, contentDescription = null, tint = callIconTint, modifier = Modifier.size(15.dp))
-                }
-                Spacer(Modifier.width(9.dp))
-                Column {
-                    Text(label, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = callLabelColor)
-                    Text(
-                        buildString { durLabel?.let { append(it); append(" · ") }; append(DateTimeUtils.formatShort(record.endedAt)) },
-                        fontSize = 11.sp, color = AppTheme.colors.textSub, fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-
-        // 프로토 callCardHtml(m,i): m.summarized 여부로 분기.
-        // ⏱ 시간 구간을 **버리지 않는다.** (2026-09-25 사장님 "원래 시간대가 나와서 그 시간대 요약이 있었는데")
-        //   전엔 여기서 `.map { it.text }` 로 **시각과 화자를 버렸다.**
-        //   서버는 `0:00-0:46|나|…` 를 제대로 주고 있었고 통화요약 화면은 그대로 그렸는데,
-        //   **채팅 통화카드만** 문장만 그렸다. 그리는 코드가 두 벌이라 한쪽이 옛 모양이었다.
-        // 🔴 **원본 줄**(시각·화자 붙은 채) 을 들고 있는다 — 그릴 때 이걸 넘긴다.
-        //   깎은 걸 넘기면 그리는 쪽이 아무리 잘 그려도 시각이 안 나온다. (2026-09-25 두 번 밟음)
-        val rawSummaryLines =
-            com.detailline.callfollowcrm.util.CallSummaryLines.rawLines(summary?.summaryText)
-        val bullets = rawSummaryLines.mapNotNull {
-            com.detailline.callfollowcrm.util.CallSummaryLines.parseOne(it)?.text
-        }
-        // 한눈에 보는 제목(2026-06-28 사장님) — summary.title 을 굵게 헤더로. 본문(불릿)에서 제목과 같은 줄은
-        //   빼서 중복 표시 방지(서버가 짧은 제목을 주기 전엔 title=한줄요약 이라 첫 줄과 겹칠 수 있음).
-        val summaryTitle = summary?.title?.takeIf { it.isNotBlank() }
-
-        // ── 다시 요약하는 중 ──────────────────────────────────────────────
-        //   요약이 **이미 있는** 카드라 아래 `if (bullets.isEmpty())` 안 스피너는 절대 안 그려진다.
-        //   그래서 여기, 옛 요약 바로 위에 띠를 둔다. (2026-09-25 사장님
-        //   "다시 요약할까요? 해서 네 했는데 이게하는건지마는건지 모르겠네? ux왜이래")
-        if (isRedoing) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFFDFF1ED)).padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CircularProgressIndicator(color = Color(0xFF0E9E90), strokeWidth = 2.dp, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(8.dp))
-                Column {
-                    Text(
-                        "다시 요약하는 중…",
-                        color = Color(0xFF0A7D72), fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold
-                    )
-                    // 긴 통화는 받아쓰기부터 다시 한다 — 몇 분 걸릴 수 있다고 **미리** 말해준다.
-                    Text(
-                        "통화가 길면 몇 분 걸려요. 다 되면 알려드릴게요.",
-                        color = Color(0xFF3E8C82), fontSize = 11.sp, fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-        }
-
-        // 부재중·거절·통화시간 0초는 요약할 내용(녹음/대화)이 없음 → 요약 버튼 숨김.
-        val summarizable = type != com.detailline.callfollowcrm.domain.model.CallType.MISSED &&
-            type != com.detailline.callfollowcrm.domain.model.CallType.REJECTED &&
-            record.duration > 0
-
-        if (bullets.isEmpty()) {
-            when {
-                // 서버에서 받아쓰기+요약 중 (녹음 공유 직후 ~10~30초) → 스피너.
-                isSummarizing -> {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFFDFF1ED)).padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(color = Color(0xFF0E9E90), strokeWidth = 2.dp, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("통화 내용 요약 중…", color = Color(0xFF0A7D72), fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
-                    }
-                }
-                // 미요약 + 요약 가능한 통화 → 녹음 연결돼 있으면 탭하면 폴더에서 찾아 바로 요약. (2026-06-14 사장님)
-                //   녹음 미연결이면 '요약하기' 대신 '연결하기' 안내(눌러도 실패 토스트만 뜨던 혼란 제거). (2026-07-12 사장님)
-                // 🈳 **찾아봤는데 녹음이 없던 통화.** (2026-09-28 사장님 "통화요약기능이 갑자기 안됨")
-                //   토스트는 사라진다 — 그러면 다음에 또 누르고 또 아무 일도 안 난다.
-                //   짧은 통화·안 받은 통화는 에이닷이 녹음을 안 남기는 일이 흔하다.
-                summarizable && recordingConnected && noRecordingHere -> {
-                    Column(
-                        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(10.dp))
-                            .background(AppTheme.colors.bg).padding(horizontal = 12.dp, vertical = 10.dp)
-                    ) {
-                        Text("이 통화는 녹음이 없어요 · 요약할 내용이 없어요",
-                            style = AppType.caption, color = AppTheme.colors.textSub)
-                        Spacer(Modifier.height(2.dp))
-                        Text(noRecordingWhy ?: "짧은 통화나 안 받은 전화는 녹음이 안 남을 때가 있어요",
-                            style = AppType.caption, color = AppTheme.colors.textHint)
-                        Spacer(Modifier.height(7.dp))
-                        Text("다시 찾아보기",
-                            style = AppType.label, color = Color(0xFF0A7D72),
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                                .clickable { onSummarizeCall() }.padding(horizontal = 8.dp, vertical = 4.dp))
-                    }
-                }
-                summarizable && recordingConnected -> {
-                    Box(
-                        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(10.dp))
-                            .background(Color.White).border(1.dp, Color(0xFFBCE0D8), RoundedCornerShape(10.dp))
-                            .clickable { onSummarizeCall() }.padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            com.detailline.callfollowcrm.presentation.theme.AiMark(Color(0xFF0A7D72), 14.dp, 6.dp)
-                            Text("이 통화 요약하기", color = Color(0xFF0A7D72), fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
-                        }
-                    }
-                }
-                summarizable -> {
-                    Column(
-                        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(10.dp))
-                            .background(AppTheme.colors.bg).padding(12.dp)
-                    ) {
-                        Text("통화 녹음을 연결하면 요약까지 해드려요",
-                            color = TossTextSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp)
-                        Spacer(Modifier.height(8.dp))
-                        // 색 채움 박스 → 글자+화살표(담백). (2026-10-21 사장님 "투박한 버튼 정리")
-                        Text("연결 설정하러 가기 ›", color = TossBlue, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.clip(RoundedCornerShape(9.dp)).clickable { onConnectRecording() }.padding(vertical = 4.dp))
-                    }
-                }
-                // 🈳 **요약이 안 되는 통화는 왜 안 되는지를 적는다.** (2026-09-27 사장님)
-                //   "어떤건 자동통화요약되고 어떤건안되는데 그건 무슨이유?"
-                //   전엔 여기 else 가 없어 **아무것도 안 그렸다.** 같은 목록에서 어떤 줄엔 요약이 있고
-                //   어떤 줄엔 아무것도 없으니, 고장인지 아닌지를 알 길이 없었다.
-                //   요약은 **녹음이 있어야** 만들어진다 — 연결이 안 된 전화엔 녹음 자체가 없다.
-                else -> {
-                    Text(
-                        when {
-                            type == com.detailline.callfollowcrm.domain.model.CallType.MISSED ->
-                                "부재중이라 남은 녹음이 없어요 · 요약할 내용이 없어요"
-                            type == com.detailline.callfollowcrm.domain.model.CallType.REJECTED ->
-                                "거절한 전화라 남은 녹음이 없어요 · 요약할 내용이 없어요"
-                            else ->
-                                "연결되지 않은 전화라 남은 녹음이 없어요 · 요약할 내용이 없어요"
-                        },
-                        style = AppType.caption, color = AppTheme.colors.textHint,
-                        modifier = Modifier.padding(top = AppSpace.s8)
-                    )
-                }
-            }
-        } else if (editing) {
-            // 사장님이 잘못된 요약을 직접 고침 — 한 줄에 한 항목. (2026-06-23 사장님)
-            Column(Modifier.padding(top = 10.dp)) {
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White)
-                        .border(1.dp, Color(0xFFBCE0D8), RoundedCornerShape(10.dp)).padding(10.dp)
-                ) {
-                    BasicTextField(
-                        value = editText,
-                        onValueChange = { editText = it },
-                        textStyle = TextStyle(fontFamily = com.detailline.callfollowcrm.presentation.theme.Pretendard, fontSize = 12.5.sp, color = TossTextPrimary, lineHeight = 19.sp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Text("한 줄에 한 가지씩 적으면 깔끔해요.", fontSize = 10.5.sp, color = TossTextTertiary)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(TossGrayBg)
-                            .clickable { editing = false }.padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) { Text("취소", color = TossTextSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold) }
-                    Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0E9E90))
-                            .clickable { onEditSummary(editText); editing = false }.padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) { Text("저장", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold) }
-                }
-            }
-        } else {
-            // 프로토 ① (artifact SCpXieKcjBfxvRB5db9RP9) 1:1: 분류칩 → 설명형 제목(one_line) → 깔끔 불릿 → 할 일 → 파란 문자버튼.
-            //   제목 = 요약 첫 줄(one_line, 시간·화자 없는 평문일 때만). 시간구간 요약이면 짧은 title 유지. (2026-11-19 사장님 "프로토 1:1")
-            //   one_line 은 summaryText 첫 줄에 들어있다(CallAudioSummarizer 가 one_line+불릿으로 저장) → 올려서 제목으로, 불릿에선 뺀다.
-            val firstRow = rawSummaryLines.firstOrNull()
-                ?.let { com.detailline.callfollowcrm.util.CallSummaryLines.parseOne(it) }
-            val oneLineTitle = firstRow?.takeIf { it.time.isBlank() && it.speaker.isBlank() }
-                ?.text?.takeIf { it.isNotBlank() }
-            val cardTitle = oneLineTitle ?: summaryTitle
-            Column(Modifier.padding(top = 12.dp)) {
-                // 분류 칩(파랑) + # 해시
-                val callCat = summary?.category?.takeIf { it.isNotBlank() }
-                if (callCat != null || tags.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (callCat != null) {
-                            Text(
-                                callCat, style = AppType.label, color = AppTheme.colors.primaryText,
-                                maxLines = 1,
-                                modifier = Modifier.clip(AppShape.pill).background(AppTheme.colors.primaryBg)
-                                    .padding(horizontal = AppSpace.s12, vertical = AppSpace.s4)
-                            )
-                        }
-                        tags.forEach { t ->
-                            Text(
-                                "#$t", style = AppType.label, color = AppTheme.colors.textSub,
-                                maxLines = 1,
-                                modifier = Modifier.clip(AppShape.pill).background(AppTheme.colors.surfaceMuted)
-                                    .padding(horizontal = AppSpace.s12, vertical = AppSpace.s4)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(AppSpace.s12))
-                }
-                // 설명형 제목(프로토 .ttl) — one_line. 올린 줄은 아래 불릿에서 뺀다(skipText).
-                if (cardTitle != null) {
-                    Text(cardTitle, style = AppType.title, color = AppTheme.colors.text)
-                    Spacer(Modifier.height(AppSpace.s12))
-                }
-                // 🔒 그리는 곳은 **CallSummaryBody 한 군데.** plain=true 로 시간 뗀 깔끔 불릿.
-                //   기본값(fontSize 15·lineHeight 22·rowGap 9)로 둬 프로토(.li 15/1.5·gap 11)에 맞게 촘촘히. (2026-11-19 사장님 "간격 1:1")
-                com.detailline.callfollowcrm.presentation.component.CallSummaryBody(
-                    rawLines = rawSummaryLines,
-                    skipText = oneLineTitle,
-                    plain = true,
-                    textColor = AppTheme.colors.text,
-                    bulletColor = AppTheme.colors.primary,
-                    timeColor = AppTheme.colors.textHint,
-                    ownerDot = AppTheme.colors.primary,
-                    customerDot = AppTheme.colors.textSub
-                )
-                // 📋 꼭 챙겨야 할 일(서버 todos) — 회색 둥근 박스. 비면 아무것도 안 그림. (2026-11-18)
-                com.detailline.callfollowcrm.presentation.component.CallTodoChecklist(
-                    summary?.todosJson,
-                    summary?.todosDoneJson,
-                    modifier = Modifier.padding(top = AppSpace.s16),
-                    onToggle = onToggleTodo
-                )
-            }
-            // 잘못된 요약 직접 고치기 — 작은 링크(오른쪽). 큰 '후속 문자' 버튼과 떼어 오탭 방지. (2026-06-23 사장님)
-            //   + 「다시 요약」 (2026-09-25 사장님) — 전엔 에이닷에 들어가 녹음을 다시 공유해야만 됐다.
-            //     돈·시간이 드는 쪽이라 회색(보조)으로 두고, 누르면 한 번 확인한다.
-            // 👆 「다시 요약」은 **돈과 시간이 드는 쪽**이다. 「요약 수정」과 붙어 있으면 오탭한다.
-            Row(
-                Modifier.fillMaxWidth().padding(top = AppSpace.s4),
-                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)
-            ) {
-                if (recordingConnected && !isRedoing) {
-                    Box(
-                        Modifier.clip(AppShape.sm)
-                            .clickable { onRedoSummary() }
-                            .padding(horizontal = 10.dp, vertical = 9.dp)
-                    ) {
-                        Text("다시 요약", color = AppTheme.colors.textHint, style = AppType.label)
-                    }
-                }
-                Box(
-                    Modifier.clip(AppShape.sm)
-                        .clickable { editText = summary?.summaryText.orEmpty(); editing = true }
-                        .padding(horizontal = 10.dp, vertical = 9.dp)
-                ) {
-                    Text("요약 수정", color = AppTheme.colors.primaryText, style = AppType.label)
-                }
-            }
-            // 후속 문자 — **요약 바로 아래** 파란 버튼(프로토 ① ✨ 문자 버튼). (2026-09-17 사장님 "ux가 좀 이상한거같은데")
-            //   원래는 통화 전문·플레이어 **뒤**에만 있었다. 26분 통화는 전문이 400줄이라
-            //   정작 쓰려는 버튼까지 한참 내려가야 했다. 읽는 건 전문이 아니라 요약이다.
-            summary?.recommendedMessage?.takeIf { it.isNotBlank() }?.let { draft ->
-                Box(
-                    Modifier.fillMaxWidth().padding(top = AppSpace.s8).clip(AppShape.md)
-                        .background(AppTheme.colors.primary)
-                        .clickable { sheetOpen = false; onUseAsDraft(draft) }
-                        .padding(vertical = 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("이 통화로 후속 문자 쓰기", color = AppTheme.colors.textOnPrimary, style = AppType.headline)
-                }
-            }
-        }
-        // 🗣️ 통화 전문 — 프로토(08352d6e): 녹음 대화록 느낌. trans박스(#FAFCFC)+나/손님 범례+작은 말풍선(나=티얼bg·손님=흰).
-        //   탭 재생(문장별 시각)은 서버가 start_ms 붙이면 Phase 3. (2026-08-15 1:1)
-        val callSegments = remember(summary?.id, summary?.transcriptSegmentsJson) {
-            parseTranscriptSegments(summary?.transcriptSegmentsJson)
-        }
-        // 재생기는 **전문 위**. 전엔 화면 열 몇 장짜리 전문 맨 아래에 있어서,
-        //   듣고 싶으면 끝까지 내려가야 했다. 듣기 시작하고 따라 읽는 순서가 맞다. (2026-09-20 사장님)
-        if (audioUri != null) {
-            Spacer(Modifier.height(12.dp))
-            CallRecordingPlayer(audioUri = audioUri, durationHintMs = audioDurationMs,
-                seekReqMs = seekReqMs, seekReqTick = seekReqTick)
-        }
-        var transcriptOpen by remember(summary?.id) { mutableStateOf(false) }
-        if (transcript != null || callSegments.isNotEmpty()) {
-            Column(Modifier.padding(top = 12.dp)) {
-                // 통화 전문은 길어서 기본 접힘 — 「보기 ▾」 누르면 스르륵 펼침. 요약 화면은 깔끔하게. (2026-11-19 사장님)
-                Row(
-                    Modifier.fillMaxWidth().clip(AppShape.sm)
-                        .clickable { transcriptOpen = !transcriptOpen }
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("통화 전문", color = teal, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.2.sp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (transcriptOpen) "접기 ▴" else "보기 ▾", color = teal, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                }
-                androidx.compose.animation.AnimatedVisibility(visible = transcriptOpen) {
-                  Column {
-                    Spacer(Modifier.height(6.dp))
-                    if (callSegments.isNotEmpty()) {
-                    Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AppTheme.colors.surface)
-                            .border(1.dp, AppTheme.colors.surfacePressed, RoundedCornerShape(12.dp)).padding(9.dp)
-                    ) {
-                        // 범례 — 나(티얼) / 손님(흰)
-                        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).clip(RoundedCornerShape(3.dp)).background(tealBg).border(1.dp, Color(0xFFD6E6E6), RoundedCornerShape(3.dp)))
-                            Spacer(Modifier.width(4.dp)); Text("나", fontSize = 9.5.sp, color = TossTextTertiary, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.width(13.dp))
-                            Box(Modifier.size(8.dp).clip(RoundedCornerShape(3.dp)).background(Color.White).border(1.dp, AppTheme.colors.surfacePressed, RoundedCornerShape(3.dp)))
-                            Spacer(Modifier.width(4.dp)); Text("손님", fontSize = 9.5.sp, color = TossTextTertiary, fontWeight = FontWeight.Bold)
-                        }
-                        if (callSegments.any { it.third != null }) {
-                            Text("말풍선을 누르면 그 부분부터 들려요", fontSize = 9.5.sp, color = TossTextTertiary,
-                                modifier = Modifier.padding(bottom = 5.dp))
-                        }
-                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            // **1분 눈금** — 12분짜리 전문에서 지금 어디쯤인지 알 수 있게. (2026-09-20 사장님)
-                            //   받아쓰기에 시각이 있는 문장(Whisper 세그먼트)에만 찍힌다.
-                            var lastMin = -1
-                            callSegments.forEach { (speaker, text, startMs) ->
-                                val mn = startMs?.let { (it / 60000L).toInt() }
-                                if (mn != null && mn > lastMin) {
-                                    lastMin = mn
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(top = if (mn == 0) 0.dp else 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("$mn:00", fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold,
-                                            color = TossTextTertiary)
-                                        Spacer(Modifier.width(7.dp))
-                                        Box(Modifier.weight(1f).height(1.dp).background(AppTheme.colors.line))
-                                    }
-                                }
-                                val mine = speaker == "나"
-                                val shape = RoundedCornerShape(
-                                    topStart = 10.dp, topEnd = 10.dp,
-                                    bottomStart = if (mine) 10.dp else 3.dp,
-                                    bottomEnd = if (mine) 3.dp else 10.dp
-                                )
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-                                    Box(
-                                        Modifier.widthIn(max = 250.dp).clip(shape)
-                                            .background(if (mine) tealBg else Color.White)
-                                            .border(1.dp, if (mine) tealLine else AppTheme.colors.surfacePressed, shape)
-                                            .let { m -> if (startMs != null) m.clickable { seekReqMs = startMs.toInt(); seekReqTick++ } else m }
-                                            .padding(start = 9.dp, end = 9.dp, top = 6.dp, bottom = 5.dp)
-                                    ) {
-                                        // 받아쓴 글은 **읽는 글**이다 — 11 은 작았다. (2026-09-20 사장님)
-                                        Text(text, fontSize = 12.sp, lineHeight = 17.sp,
-                                            color = if (mine) tealDark else Color(0xFF3A4A4A))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else if (transcript != null) {
-                    Box(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AppTheme.colors.surface)
-                            .border(1.dp, AppTheme.colors.surfacePressed, RoundedCornerShape(12.dp)).padding(11.dp)
-                    ) {
-                        Text(transcript, fontSize = 11.5.sp, color = Color(0xFF3A4A4A), lineHeight = 17.sp)
-                    }
-                }
-                    Text("※ 받아쓰기라 오타·구분이 정확하지 않을 수 있어요", fontSize = 9.5.sp, color = TossTextTertiary, modifier = Modifier.padding(top = 6.dp))
-                  }
-                }
-            }
-        }
-        // 전문 아래에 있던 작은 [이 통화로 후속 문자 쓰기] 링크는 뻐다. (2026-09-20 사장님)
-        //   위에 같은 말의 큰 버튼이 이미 있어 **한 시트에 같은 버튼이 두 번**이었다.
-        //   위쪽은 요약 바로 다음(스크롤 없이 보임) — 그게 주식이다.
-        }
-        }
-        }
     }
 }
 

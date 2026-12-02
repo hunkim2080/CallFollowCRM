@@ -17455,3 +17455,12 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 배포(GOTCHAS §3): 라이브 scp→패치스크립트(patch_diag.py, 1곳 정확매치)→로컬 py_compile OK→백업 main.py.bak-20261201-2113→업로드→서버 py_compile OK→launchctl kickstart→**smoke 10/10**. 실요청 테스트: 메모리=차단{skipped} · (시뮬)네이티브·수동신고=통과
 - repo server/main.py 에도 동일 반영(이 커밋). 앱은 무변경
 - 확인: 앞으로 옛 버전의 메모리부족 자동신고는 관제실에 안 뜸. 진짜 크래시는 그대로 들어옴
+
+## 2026-12-02 · android — 통화요약 시트 좌우로 쓸어 다른 통화 넘기기
+사장님: "통화요약에서 오른쪽/왼쪽으로 쓸어넘기면 다음 통화 내용이 나왔으면 좋겠어" → 범위: 이 고객의 통화만(물어봐서 확정)
+- 프로토 먼저(§0): artifact/Ee6uhPwnbd2q7xqXutMU4D 「가」 받고 구현. PROTOTYPES.md 한 줄 추가
+- 구현: 채팅 통화카드 탭 → 통화상세 시트가 HorizontalPager 로 열림. 좌우로 쓸면 이 고객의 이전/다음 통화(시간 오름차순·부재중/거절 제외). 맨 위 위치표시(N/M번째 통화·날짜·점, 통화 둘 이상일 때만)
+- 두 벌 방지(§12-F): 상세 그리는 코드를 CallSegment 안 ModalBottomSheet 에서 새 파일 ChatCallDetailSheet.kt(CallDetailBody)로 잎 분리 — 페이저 각 장이 같은 한 곳을 그림. 파생상태(요약·요약중·녹음)는 ChatScreen.callViewFor 한 곳(카드+시트 공용). CallSegment 는 컴팩트 카드만
+- 연결점(§12-K): 통화요약 표시=카드(태그·할일칩·검색)+상세시트 두 곳 다 recordSummary/callViewFor 에서 읽음. 할일토글·요약수정·다시요약·요약하기·후속문자 콜백 전부 페이저로 재배선. CallSummaryScreen(통화 정리 입력화면)은 별개라 무관
+- 가드/시험: assembleRelease 7종 통과(size 300줄↓·style 2405→2407 이동뿐·dup 18 그대로). style/size 기준선 갱신
+- 폰 확인: 못 함(무선 디버깅 꺼짐) → 내부배포 뒤 통화 여러 건 있는 고객 대화에서 통화카드 탭→좌우 쓸기 눈확인

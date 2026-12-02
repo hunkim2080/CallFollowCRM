@@ -72,6 +72,8 @@ CLAUDE.md §0 이 가리키는 문서. **화면을 만들기 전 여기서 그 �
 | 견적 항목 검색 (견적 만들기) | `artifact/A2nwGJs5YsnPqB1VVGPxWx` | 2026-11-17 「가」(배민식 반려→맨위고정안 채택). 가격표가 길어 항목을 일일이 찾기 힘든 걸 **검색(초성·글자)**으로. 「🔍 항목 검색 (예: ㅅ · 실리콘)」 창을 목록 위에 · 검색하면 **✔ 고른 항목 맨 위 고정** + 「검색 결과」 아래 · 빈 검색=전체 목록 그대로. 코드 `EstItemSection`(presentation/screen/chat) · 초성·글자 맞춤 셈 `domain/search/HangulSearch`(단위시험) · 줄 틀 `EstimateItemRow` 한 곳 |
 | 전/후 사진 고르기 (내 기록 영상용) | `artifact/Y4yXkYBiEUW9e4ydeVAajZ` | 2026-10-28 「가」. 현장 사진에서 **앱이 콕콕 짚어주는 2단계**: ① "이 현장의 대표 사진을 골라주세요!"(⭐=완성/후, 기존 `isRepresentative`) → ② "시공 전 사진도 한 장 골라주세요"(🕐, 선택·건너뛰기 가능, 새 칸). 단계 진행바·배지(⭐대표/🕐전). 둘 다 있으면 영상에서 **전→후 와이프**, 전 없으면 대표 한 장(지금 그대로). **새 권한 불필요**(이미 올린 사진에 딱지만). 미착수. 연결: `RecordReel`(영상)·`RegionDot`·`SitePhotoEntity` |
 
+| 통화요약 좌우 쓸어넘기기 | `artifact/Ee6uhPwnbd2q7xqXutMU4D` | 2026-12-02 「가」. 채팅 통화요약 시트에서 **좌우로 쓸면 이 고객의 이전/다음 통화**(시간 오름차순 · 부재중·거절 제외). 맨 위 위치표시(‹ N/M번째 통화 · 날짜 › + 점), 통화 둘 이상일 때만. 갤러리식 기본 UX. 연결: `CallDetailPagerSheet`·`CallDetailBody`(chat 패키지) · `ChatScreen.callViewFor`/`callList` |
+
 ## ⚪ 옛것 — 참고만, 스펙 아님
 
 | 무엇 | 어디 | 왜 옛것인가 |
