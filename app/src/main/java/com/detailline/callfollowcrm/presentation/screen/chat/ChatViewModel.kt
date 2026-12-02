@@ -71,6 +71,17 @@ class ChatViewModel(
                 if (found != null) _customerId.value = found.id
             }
         }
+        // 🖼 사진 문자(MMS) 실제 전달 결과 듣기 — **내가 보낸 것(token)만**. 실패면 가짜 '보냄'을 빨간 '다시 보내기'로.
+        viewModelScope.launch {
+            container.mmsSendResult.collect { (token, ok) ->
+                val p = pendingMmsSends.firstOrNull { it.optimisticId == token } ?: return@collect
+                pendingMmsSends.remove(p)
+                if (ok) return@collect   // 성공 — 임시 '보냄' 말풍선 그대로 두면 됨(그게 증거)
+                // 실패 — 그 임시 말풍선을 빼고 빨간 '다시 보내기'로.
+                _messages.value = _messages.value.filterNot { it.id == p.optimisticId }
+                addFailedSend(p.body, p.uris)
+            }
+        }
     }
 
     /** id 변경되면 자동으로 다시 observe. id null 이면 null flow. */
@@ -577,19 +588,27 @@ class ChatViewModel(
 
     // 🔴 보낸 문자 '실패' — 말풍선에 ⚠️ + '다시 보내기' 로 남긴다(토스트만으론 못 보낸 걸 모르던 것). (2026-10-22 사장님)
     //   세션 메모리(v1) — 재시도 성공·지우기면 빠진다. 재시도 성공 시 진짜 보낸 말풍선이 그 자리에 뜬다.
-    data class FailedSend(val id: Long, val body: String, val timeMs: Long)
+    //   photoUris 가 있으면 사진 문자였던 것 — '다시 보내기'가 사진까지 다시 보낸다. (2026-12-02 사장님)
+    data class FailedSend(val id: Long, val body: String, val timeMs: Long, val photoUris: List<android.net.Uri> = emptyList())
     private val _failedSends = MutableStateFlow<List<FailedSend>>(emptyList())
     val failedSends = _failedSends.asStateFlow()
-    private fun addFailedSend(body: String) {
+    private fun addFailedSend(body: String, photoUris: List<android.net.Uri> = emptyList()) {
         val now = System.currentTimeMillis()
-        _failedSends.value = _failedSends.value + FailedSend(now, body, now)
+        _failedSends.value = _failedSends.value + FailedSend(now, body, now, photoUris)
     }
     fun dismissFailedSend(id: Long) { _failedSends.value = _failedSends.value.filterNot { it.id == id } }
     fun retryFailedSend(context: Context, id: Long) {
         val f = _failedSends.value.firstOrNull { it.id == id } ?: return
         dismissFailedSend(id)   // 먼저 뺀다 — 또 실패하면 발송 경로가 다시 추가(중복 방지)
-        sendMessage(context, f.body) {}
+        if (f.photoUris.isNotEmpty()) sendMessageWithPhotos(context, f.body, f.photoUris) {}
+        else sendMessage(context, f.body) {}
     }
+
+    // 🖼 방금 보낸 사진 문자(MMS) — 비동기라 발송 당시엔 '요청 접수'만 안다. 실제 결과(MmsSentReceiver →
+    //   container.mmsSendResult)가 올 때까지 (화면 말풍선 id · 본문 · 사진)을 잠깐 들고 있다가, 실패면 그
+    //   임시 '보냄' 말풍선을 빼고 빨간 '다시 보내기'로 바꾼다. 세션 메모리(_failedSends 와 같은 급).
+    private data class PendingMms(val optimisticId: Long, val body: String, val uris: List<android.net.Uri>)
+    private val pendingMmsSends = mutableListOf<PendingMms>()
 
     /**
      * 대화 요약 / 카드 요약 갱신 중 — 헤더에 spinner 표시.
@@ -1397,26 +1416,34 @@ class ChatViewModel(
             }
             _customerId.value = c.id
 
+            // 이 발송의 고유 번호(= 임시 말풍선 id). 실제 결과(MmsSentReceiver)가 이 번호로 되짚어온다.
+            val nowMs = System.currentTimeMillis()
+            val optId = -nowMs
+
             val ok = withContext(Dispatchers.IO) {
                 com.detailline.callfollowcrm.util.SmsSender.sendMms(
                     context = context,
                     phoneNumber = phoneNumber,
                     body = body,
-                    uris = uris
+                    uris = uris,
+                    resultToken = optId
                 )
             }
 
             if (ok) {
                 // optimistic UI — 사진 첨부도 imageUris 로 즉시 화면에 표시
                 val optimistic = SmsRepository.SmsMessage(
-                    id = -System.currentTimeMillis(),
+                    id = optId,
                     address = phoneNumber,
                     body = body,
-                    dateMs = System.currentTimeMillis(),
+                    dateMs = nowMs,
                     sent = true,
                     imageUris = uris
                 )
                 _messages.value = listOf(optimistic) + _messages.value
+                // 🖼 실제 전달 결과(성공/실패)가 올 때까지 들고 있기 — 실패면 이 말풍선을 빨간 '다시 보내기'로 바꾼다.
+                pendingMmsSends.add(PendingMms(optId, body, uris))
+                if (pendingMmsSends.size > 10) pendingMmsSends.removeAt(0)
 
                 withContext(Dispatchers.IO + NonCancellable) {
                     runCatching {
@@ -1424,7 +1451,7 @@ class ChatViewModel(
                             phoneNumber = phoneNumber,
                             customerId = c.id,
                             templateId = null,
-                            body = if (body.isBlank()) "사진 ${uris.size}장" else body,
+                            body = com.detailline.callfollowcrm.domain.sms.photoSendBody(body, uris.size),
                             status = MessageStatus.INLINE_SENT
                         )
                     }

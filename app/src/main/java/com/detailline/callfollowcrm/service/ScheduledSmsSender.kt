@@ -73,7 +73,7 @@ object ScheduledSmsSender {
                 phoneNumber = row.phoneNumber,
                 customerId = null,
                 templateId = null,
-                body = if (row.body.isBlank() && photos.isNotEmpty()) "사진 ${photos.size}장" else row.body,
+                body = com.detailline.callfollowcrm.domain.sms.photoSendBody(row.body, photos.size),
                 status = MessageStatus.INLINE_SENT
             )
         }.onFailure { Log.w(TAG, "recordAutoSend failed", it) }

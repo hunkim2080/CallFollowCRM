@@ -774,7 +774,7 @@ internal fun NewMessagesPill(visible: Boolean, onClick: () -> Unit) {
  *   토스트만으론 못 보낸 걸 놓치던 것. 재시도 성공하면 진짜 보낸 말풍선이 뜨고 이건 사라진다.
  */
 @Composable
-internal fun FailedSendBubble(body: String, onRetry: () -> Unit, onDismiss: () -> Unit) {
+internal fun FailedSendBubble(body: String, photoCount: Int = 0, onRetry: () -> Unit, onDismiss: () -> Unit) {
     val red = AppTheme.colors.unpaid
     val shp = com.detailline.callfollowcrm.presentation.theme.AppShape.lg
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.End) {
@@ -782,7 +782,20 @@ internal fun FailedSendBubble(body: String, onRetry: () -> Unit, onDismiss: () -
             Box(
                 Modifier.clip(shp).background(androidx.compose.ui.graphics.Color.White)
                     .border(1.5.dp, red, shp).padding(horizontal = 14.dp, vertical = 11.dp)
-            ) { Text(body, style = com.detailline.callfollowcrm.presentation.theme.AppType.body, color = AppTheme.colors.primaryText) }
+            ) {
+                Column(horizontalAlignment = Alignment.Start) {
+                    // 사진 문자였으면 「🖼 사진 N장」을 보여준다(글이 없으면 그것만, 있으면 글 위에).
+                    if (photoCount > 0) {
+                        Text("사진 ${photoCount}장",
+                            style = com.detailline.callfollowcrm.presentation.theme.AppType.caption,
+                            color = AppTheme.colors.textSub)
+                        if (body.isNotBlank()) Spacer(Modifier.height(2.dp))
+                    }
+                    if (body.isNotBlank()) Text(body,
+                        style = com.detailline.callfollowcrm.presentation.theme.AppType.body,
+                        color = AppTheme.colors.primaryText)
+                }
+            }
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("⚠️ 안 보내졌어요", style = com.detailline.callfollowcrm.presentation.theme.AppType.caption, color = red)
@@ -804,7 +817,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.failedSendItems(
     onDismiss: (Long) -> Unit
 ) {
     items(items, key = { "failed-${it.id}" }) { f ->
-        FailedSendBubble(body = f.body, onRetry = { onRetry(f.id) }, onDismiss = { onDismiss(f.id) })
+        FailedSendBubble(body = f.body, photoCount = f.photoUris.size, onRetry = { onRetry(f.id) }, onDismiss = { onDismiss(f.id) })
     }
 }
 

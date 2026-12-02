@@ -17464,3 +17464,12 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 연결점(§12-K): 통화요약 표시=카드(태그·할일칩·검색)+상세시트 두 곳 다 recordSummary/callViewFor 에서 읽음. 할일토글·요약수정·다시요약·요약하기·후속문자 콜백 전부 페이저로 재배선. CallSummaryScreen(통화 정리 입력화면)은 별개라 무관
 - 가드/시험: assembleRelease 7종 통과(size 300줄↓·style 2405→2407 이동뿐·dup 18 그대로). style/size 기준선 갱신
 - 폰 확인: 못 함(무선 디버깅 꺼짐) → 내부배포 뒤 통화 여러 건 있는 고객 대화에서 통화카드 탭→좌우 쓸기 눈확인
+
+## 2026-12-02 17:15 · android — 사진 문자(MMS) 전송 실패해도 대화창엔 '보냄' 거짓 성공 고침
+사장님 신고: "첨부사진 보냈는데 안 갔음. 푸시엔 '전송 안 됐다'인데 문자창엔 간 걸로 보임" → 선택: 문자처럼 **빨간 '다시 보내기' 말풍선**
+- 뿌리: MMS 는 보내기 전에 발신함(Sent box)에 미리 저장 + 결과는 비동기(MmsSentReceiver)인데, 사진 실패 분기는 **푸시만** 띄우고 발신함 행·기록·화면을 안 되돌렸다(§13① 거짓 성공). 텍스트 LMS 엔 되돌림 있었음
+- 고침: ① MmsSentReceiver 실패 시 발신함 행을 '실패함'(msg_box=5)으로 되돌림(대화창은 1·2만 읽어 사라짐) + 기록 되돌림(TextSendFailure 재사용) + 열린 대화창에 (token,성공?) 신호 ② AppContainer.mmsSendResult(SharedFlow) 신설 ③ ChatViewModel 이 자기 token 만 되짚어 실패면 임시 '보냄'→빨간 '다시 보내기'(사진까지 재전송) ④ SmsSender.sendMms 에 resultToken 인자, 발신함 저장을 보내기 **전**으로 옮겨 그 행 uri 를 콜백에 실어보냄
+- 두 벌 방지(§12): 기록용 본문(「사진 N장」) 세 곳 손조립을 공용 domain/sms/PhotoSendBody.kt(photoSendBody)로 합침 — §12 표 한 줄 추가
+- 연결점(§12-K): 사진 발송은 채팅(sendMessageWithPhotos)·예약(ScheduledSmsSender) 두 경로가 같은 sendMms→MmsSentReceiver 를 탐 → token 으로 섞임 방지. 예약 실패도 발신함 되돌림 적용. 텍스트 LMS 실패도 발신함 되돌림 추가(일관성)
+- 가드/시험: assembleRelease 7종 통과. 새 단위시험 PhotoSendBodyTest 3개(총 1494). dup 18·style 2407·공용 58 그대로. 서버 영향 없음
+- 폰 확인: 못 함(무선 디버깅 꺼짐) → 내부배포 뒤 비행기모드/약신호에서 사진 보내 실패 유도 → 대화창에 빨간 '다시 보내기' 뜨는지·눌러 재전송 눈확인 필요

@@ -404,6 +404,19 @@ class AppContainer(context: Context) {
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
     )
 
+    /**
+     * 🖼 **사진 문자(MMS) 실제 전달 결과** — [com.detailline.callfollowcrm.service.MmsSentReceiver] 가
+     * 통신망 콜백을 받아 (받는 번호, 성공?) 을 흘린다. 열려 있는 대화창(ChatViewModel)이 들어
+     * 실패면 가짜 '보냄' 말풍선을 **빨간 '다시 보내기'** 로 바꾼다(거짓 성공 방지 §13①).
+     *   MMS 는 비동기라 발송 당시엔 '요청 접수'만 알 뿐 — 이 신호가 와야 진짜 성공/실패를 안다.
+     *   대화창이 닫혀 있으면(구독자 없음) 흘려보낸다 — 그땐 발신함 딱지 되돌림 + 푸시 알림이 대신 알린다.
+     *   값 = (resultToken, 성공?). token 은 **보낸 쪽이 붙인 고유 번호**(채팅 말풍선 id) — 예약발송 등 다른
+     *   경로가 같은 번호로 보내도 섞이지 않게 한다(채팅은 자기 token 만 알아본다). token 0 = 추적 안 함.
+     */
+    val mmsSendResult = kotlinx.coroutines.flow.MutableSharedFlow<Pair<Long, Boolean>>(
+        extraBufferCapacity = 16
+    )
+
     /** 📸 협업 현장 사진 업로드 — 앱 수명(화면 나가도 끝까지) + 진행 알림. FGS 아님(Play 안전). */
     val collabPhotoUploads = com.detailline.callfollowcrm.data.repository.CollabPhotoUploadManager(
         appContext, sharedSiteRepository, applicationScope

@@ -484,6 +484,7 @@ find app/src/test -name "*Test.kt" -exec basename {} \; | sort | uniq -d
 | 사진 업로드 한도 | `util/ImageEncoder.CAP_CHARS` | `1_400_000` 직접 |
 | 협업 현장 사진 올리기(화면 나가도 끝까지·진행 알림·낙관적 썸네일) — **앱 수명 매니저**. FGS 아님(Play 안전). 썸네일은 `pending`(현장별), 완료는 `uploaded` 신호로 새로고침 | `data/repository/CollabPhotoUploadManager.kt` — `enqueue`·`pending`·`uploaded`. 입구: `SharedSiteViewModel.uploadPhotos` → 매니저. OWNER 현장사진(우체통 `SitePhotoHandler`)과는 다른 기능 | 화면·VM scope 에서 사진 업로드 루프 돌리기(나가면 취소), 포그라운드 서비스 새로 만들기 |
 | 문자 보내기 | `util/SmsSender.kt` | `SmsManager` 직접 |
+| 사진 첨부 발송의 **기록용 본문**(글 있으면 글·없으면 「사진 N장」) — 발송 기록과 **실패 되돌리기**가 같은 글자여야 쿼리가 맞음 | `domain/sms/PhotoSendBody.kt` — `photoSendBody(body, count)` (채팅 발송·예약 발송·MMS extra 셋이 같이 씀) | 화면·발송기마다 `if (body.isBlank()) "사진 N장"` 직접 |
 | 문자앱 열기(내용 미리 채워) | `util/SmsIntentHelper.kt` — **못 열면 화면에 말한다** | `Intent(ACTION_SENDTO)` 직접 |
 | 서버에 말 걸기 | `ai/Net.builder()` — **로그인 토큰이 자동으로 붙는다** | `OkHttpClient.Builder()` 직접 |
 | 권한 묻기 | `util/PermissionHelper.kt` | 화면마다 런처 |

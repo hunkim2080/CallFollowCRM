@@ -227,7 +227,9 @@ object SmsSender {
         context: Context,
         phoneNumber: String,
         body: String,
-        uris: List<Uri>
+        uris: List<Uri>,
+        /** 보낸 쪽이 붙이는 고유 번호(채팅 말풍선 id). 실제 결과가 올 때 이 번호로 되짚어 그 말풍선만 바꾼다. 0 = 추적 안 함. */
+        resultToken: Long = 0L
     ): Boolean {
         if (!hasPermission(context)) {
             Log.w(TAG, "sendMms blocked: SEND_SMS permission missing")
@@ -253,6 +255,10 @@ object SmsSender {
                 intent.putExtra(MmsSentReceiver.EXTRA_PHONE, phoneNumber)
                 intent.putExtra(MmsSentReceiver.EXTRA_BODY_PREVIEW, body.take(80))
                 intent.putExtra(MmsSentReceiver.EXTRA_IMAGE_COUNT, jpegs.size)
+                // 실패 시 되돌리기용 — 기록에 적힌 본문과 **같은 글자**(사진이면 「사진 N장」)여야 쿼리가 맞는다.
+                intent.putExtra(MmsSentReceiver.EXTRA_BODY, com.detailline.callfollowcrm.domain.sms.photoSendBody(body, uris.size))
+                intent.putExtra(MmsSentReceiver.EXTRA_SENT_AT, System.currentTimeMillis())
+                intent.putExtra(MmsSentReceiver.EXTRA_RESULT_TOKEN, resultToken)
             }.also { ok ->
                 if (ok) {
                     recordOutgoingToContactCache(context, phoneNumber, body.ifBlank { "사진" })
@@ -303,10 +309,22 @@ object SmsSender {
         File(context.cacheDir, fileName).writeBytes(pdu)
         val contentUri = Uri.parse("content://${context.packageName}.mmsdownload/$fileName")
 
+        // best-effort: 발신함에 저장(스레드 표시·durable). 실패해도 발송엔 영향 없음.
+        //   ⚠️ **보내기 전에** 먼저 저장해 그 행의 uri 를 잡아둔다 — 나중에 실제 전달이 실패하면
+        //      [MmsSentReceiver] 가 이 행을 '실패함'으로 돌려 대화창에서 가짜 '보냄'을 지운다(§13① 거짓 성공 방지).
+        val sentBoxUri: Uri? = runCatching {
+            val subId = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) SmsManager.getDefaultSmsSubscriptionId() else -1
+            } catch (e: Exception) { -1 }
+            PduPersister.getPduPersister(context)
+                .persist(sendReq, Telephony.Mms.Sent.CONTENT_URI, true, true, null, subId)
+        }.onFailure { Log.w(TAG, "sent-box persist failed (non-fatal)", it) }.getOrNull()
+
         val sentIntent = Intent(context, MmsSentReceiver::class.java).apply {
             action = MmsSentReceiver.ACTION_MMS_SENT
             configureSentIntent(this)
             putExtra(MmsSentReceiver.EXTRA_SEND_FILE, fileName)   // 완료 후 임시 PDU 삭제용
+            if (sentBoxUri != null) putExtra(MmsSentReceiver.EXTRA_SENT_MMS_URI, sentBoxUri.toString())
         }
         val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or
             (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
@@ -318,15 +336,6 @@ object SmsSender {
             context.getSystemService(SmsManager::class.java)
         else @Suppress("DEPRECATION") SmsManager.getDefault()
         smsManager.sendMultimediaMessage(context, contentUri, null, null, sentPI)
-
-        // best-effort: 발신함에 저장(스레드 표시·durable). 실패해도 발송엔 영향 없음.
-        runCatching {
-            val subId = try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) SmsManager.getDefaultSmsSubscriptionId() else -1
-            } catch (e: Exception) { -1 }
-            PduPersister.getPduPersister(context)
-                .persist(sendReq, Telephony.Mms.Sent.CONTENT_URI, true, true, null, subId)
-        }.onFailure { Log.w(TAG, "sent-box persist failed (non-fatal)", it) }
         return true
     }
 
