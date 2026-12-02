@@ -64,13 +64,13 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="10dp"
         android:background="@drawable/noti_btn_accept"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
         android:paddingTop="9dp"
         android:paddingBottom="9dp"
-        android:text="수락하러 가기"
+        android:text="수락"
         android:textColor="#FFFFFF"
         android:textStyle="bold"
-        android:textSize="13sp"
+        android:textSize="14sp"
         android:includeFontPadding="false" />
 </LinearLayout>

@@ -986,9 +986,7 @@ object NotificationHelper {
         val lines = CollabInviteNotifier.lines(scheduledAtMs, addr, title, timeLabel, ownerName, dailyWage)  // 글자 조립은 Notifier 한 곳 (§12)
         // 🤝 토스풍 커스텀 뷰 — 접힌 상태에서도 글 옆에 '수락하러 가기' 파란 버튼 + 똑딱 카운트다운(24시간 내내 live). (2026-12-02 사장님)
         //   버튼은 앱 열어 수락(일당·날짜 보고). 펼치면 아래 [거절]/[수락] 빠른 버튼은 그대로.
-        val inviteView = buildCollabInviteView(
-            context, deadlineMs, ownerName, addr?.takeIf { it.isNotBlank() } ?: title, pending
-        )
+        val inviteView = buildCollabInviteView(context, deadlineMs, addr, title, pending)
         showProtoPush(
             context, notifId, CHANNEL_COLLAB_INVITE, ACCENT_PURPLE,
             title = lines.title, msg = lines.body,
@@ -1010,12 +1008,15 @@ object NotificationHelper {
      *   글자색은 레이아웃이 TextAppearance.Compat.Notification.* 로 자동 적응(라이트·다크 알림창). (2026-12-02 사장님)
      */
     private fun buildCollabInviteView(
-        context: Context, deadlineMs: Long, ownerName: String, place: String?, acceptIntent: PendingIntent
+        context: Context, deadlineMs: Long, addr: String?, title: String, acceptIntent: PendingIntent
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.notification_collab_invite)
-        rv.setTextViewText(R.id.collab_inv_title, "받은 협업 요청")
-        val who = ownerName.ifBlank { "상대 사장님" }
-        val placePart = place?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""
+        // 제목 = [지역] 협업 요청 — 누가 보냈나보다 '어디 현장'이 먼저. 밑줄 = 아파트/단지명(상대 이름 아님). (2026-12-02 사장님)
+        //   지역·단지명 추출은 AddressExtractor 한 곳(§12). 단지 없으면 현장명, 그것도 없으면 '협업 현장'.
+        val region = com.detailline.callfollowcrm.util.AddressExtractor.region(addr ?: title)
+        val place = com.detailline.callfollowcrm.util.AddressExtractor.complexName(addr)
+            ?: title.takeIf { it.isNotBlank() } ?: "협업 현장"
+        rv.setTextViewText(R.id.collab_inv_title, region?.let { "[$it] 협업 요청" } ?: "협업 요청")
         val now = System.currentTimeMillis()
         if (deadlineMs > now) {
             // Chronometer 는 elapsedRealtime 기준 — 남은 ms 를 더해 base 로 두고 countDown=true 면 "H:MM:SS" 로 줄어든다.
@@ -1023,10 +1024,10 @@ object NotificationHelper {
             rv.setChronometer(R.id.collab_inv_count, base, null, true)
             rv.setChronometerCountDown(R.id.collab_inv_count, true)
             rv.setViewVisibility(R.id.collab_inv_count, android.view.View.VISIBLE)
-            rv.setTextViewText(R.id.collab_inv_sub, "남음 · ${who}${placePart}")
+            rv.setTextViewText(R.id.collab_inv_sub, "남음 · $place")
         } else {
             rv.setViewVisibility(R.id.collab_inv_count, android.view.View.GONE)
-            rv.setTextViewText(R.id.collab_inv_sub, "수락 대기 · ${who}${placePart}")
+            rv.setTextViewText(R.id.collab_inv_sub, "수락 대기 · $place")
         }
         rv.setOnClickPendingIntent(R.id.collab_inv_btn, acceptIntent)
         return rv
