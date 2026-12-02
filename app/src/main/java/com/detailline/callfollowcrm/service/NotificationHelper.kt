@@ -983,8 +983,12 @@ object NotificationHelper {
         val pending = PendingIntent.getActivity(
             context, notifId, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val now = System.currentTimeMillis()
         val lines = CollabInviteNotifier.lines(scheduledAtMs, addr, title, timeLabel, ownerName, dailyWage)  // 글자 조립은 Notifier 한 곳 (§12)
+        // 🤝 토스풍 커스텀 뷰 — 접힌 상태에서도 글 옆에 '수락하러 가기' 파란 버튼 + 똑딱 카운트다운(24시간 내내 live). (2026-12-02 사장님)
+        //   버튼은 앱 열어 수락(일당·날짜 보고). 펼치면 아래 [거절]/[수락] 빠른 버튼은 그대로.
+        val inviteView = buildCollabInviteView(
+            context, deadlineMs, ownerName, addr?.takeIf { it.isNotBlank() } ?: title, pending
+        )
         showProtoPush(
             context, notifId, CHANNEL_COLLAB_INVITE, ACCENT_PURPLE,
             title = lines.title, msg = lines.body,
@@ -995,8 +999,37 @@ object NotificationHelper {
                 PushAction("수락", CollabRespondReceiver.intent(context, shareId, accept = true)),
             ),
             ongoing = true, silent = silent, logToCenter = !silent,
-            countdownToMs = if (deadlineMs - now in 1..3_600_000L) deadlineMs else 0L
+            contentView = inviteView,   // 접힘·펼침 둘 다 이 뷰. 카운트다운은 뷰 안 Chronometer 가 똑딱.
+            countdownToMs = 0L          // 제목옆 네이티브 카운트다운은 끔 — 커스텀뷰 것과 겹치지 않게
         )
+    }
+
+    /**
+     * 🤝 협업 요청 알림 '토스풍' 커스텀 뷰 — 받은 협업 요청 + (똑딱 카운트다운 | 수락 대기) + 옆 '수락하러 가기' 버튼.
+     *   Chronometer 로 24시간 내내 live 카운트다운(접혀 있어도). 마감 지났거나 모르면 '수락 대기'로.
+     *   글자색은 레이아웃이 TextAppearance.Compat.Notification.* 로 자동 적응(라이트·다크 알림창). (2026-12-02 사장님)
+     */
+    private fun buildCollabInviteView(
+        context: Context, deadlineMs: Long, ownerName: String, place: String?, acceptIntent: PendingIntent
+    ): RemoteViews {
+        val rv = RemoteViews(context.packageName, R.layout.notification_collab_invite)
+        rv.setTextViewText(R.id.collab_inv_title, "받은 협업 요청")
+        val who = ownerName.ifBlank { "상대 사장님" }
+        val placePart = place?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""
+        val now = System.currentTimeMillis()
+        if (deadlineMs > now) {
+            // Chronometer 는 elapsedRealtime 기준 — 남은 ms 를 더해 base 로 두고 countDown=true 면 "H:MM:SS" 로 줄어든다.
+            val base = android.os.SystemClock.elapsedRealtime() + (deadlineMs - now)
+            rv.setChronometer(R.id.collab_inv_count, base, null, true)
+            rv.setChronometerCountDown(R.id.collab_inv_count, true)
+            rv.setViewVisibility(R.id.collab_inv_count, android.view.View.VISIBLE)
+            rv.setTextViewText(R.id.collab_inv_sub, "남음 · ${who}${placePart}")
+        } else {
+            rv.setViewVisibility(R.id.collab_inv_count, android.view.View.GONE)
+            rv.setTextViewText(R.id.collab_inv_sub, "수락 대기 · ${who}${placePart}")
+        }
+        rv.setOnClickPendingIntent(R.id.collab_inv_btn, acceptIntent)
+        return rv
     }
 
     /** 협업 초대 알림 지우기 — B 가 수락/거절하면 호출. showCollabInvite 와 같은 notifId 공식. (2026-06-14) */

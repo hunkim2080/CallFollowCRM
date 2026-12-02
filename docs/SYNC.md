@@ -17473,3 +17473,11 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 연결점(§12-K): 사진 발송은 채팅(sendMessageWithPhotos)·예약(ScheduledSmsSender) 두 경로가 같은 sendMms→MmsSentReceiver 를 탐 → token 으로 섞임 방지. 예약 실패도 발신함 되돌림 적용. 텍스트 LMS 실패도 발신함 되돌림 추가(일관성)
 - 가드/시험: assembleRelease 7종 통과. 새 단위시험 PhotoSendBodyTest 3개(총 1494). dup 18·style 2407·공용 58 그대로. 서버 영향 없음
 - 폰 확인: 못 함(무선 디버깅 꺼짐) → 내부배포 뒤 비행기모드/약신호에서 사진 보내 실패 유도 → 대화창에 빨간 '다시 보내기' 뜨는지·눌러 재전송 눈확인 필요
+
+## 2026-12-02 17:40 · android — 협업 요청 알림 토스화(접힌 상태 옆 '수락하러 가기' 버튼 + 똑딱 카운트다운)
+사장님: 토스 쿠폰 알림(접힘 2줄 + 옆 파란 버튼 + 초까지 카운트다운)처럼 "협업 수락하러가기"를 표현. 프로토 3안 중 **3번(푸시 알림)만** 선택(artifact/TKGoj18NG8s7V1T8dJXHnw, 「가」). 홈 카드(1번)·협업 현장(2번)은 안 함.
+- 뿌리 재사용(§12): `showProtoPush` 의 커스텀 contentView 통로·수락/거절 동작(`CollabRespondReceiver`)·글자조립(`CollabInviteNotifier`)·deadline 플럼빙이 이미 있었음(2026-11-25). 새로 만든 건 알림 레이아웃 XML 1개 + 뷰 빌더 1개.
+- 변경: `res/layout/notification_collab_invite.xml`(접힘·펼침 공용 커스텀뷰 — 제목 + Chronometer(countDown) + '남음·상대·현장' + 옆 '수락하러 가기' 알약) · `NotificationHelper.buildCollabInviteView` + `showCollabInvite` 가 이 뷰를 contentView 로(네이티브 제목옆 카운트다운은 끔, 겹침 방지). 글자색은 `TextAppearance.Compat.Notification.*` 로 라이트·다크 자동적응(collab_step 하드코딩색 함정 회피). `noti_btn_accept.xml`(파란 알약) · color `collab_invite_blue`.
+- 버튼 동작: '수락하러 가기' = 앱 열어 수락(일당·날짜 보고). 펼치면 기존 [거절]/[수락] 빠른 동작 그대로.
+- 검증: 에뮬(altteul, Android 15)에서 DebugCollabInviteReceiver 로 **라이트·다크 둘 다 눈확인** — 커스텀뷰 렌더 OK(RemoteViews 거부 없음), 카운트다운 똑딱(39:31·10:59:31), 옆 파란 버튼 정상, 2줄 안 잘림. assembleRelease 7가드 통과.
+- 폰 확인: 실기(삼성 S9/S23U)에서 접힌 배너 모양·버튼 탭·카운트다운 최종 눈확인 필요(OneUI). 내부배포로 올림.

@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  🤝 협업 요청 알림 — 토스풍. 접힌 상태에서도 글 옆에 '수락하러 가기' 파란 버튼 + 똑딱 카운트다운. (2026-12-02 사장님)
+  DecoratedCustomViewStyle 이 위에 앱 머리(아이콘·앱이름·시각·펼침)를 붙이고, 이 뷰가 '본문 2줄 + 옆 버튼'이 된다.
+  글자색은 TextAppearance.Compat.Notification.* 로 — 라이트·다크 알림창 둘 다 자동으로 읽히게(collab_step 의 하드코딩 색 함정 피함).
+  RemoteViews 안전 뷰만: LinearLayout·TextView·Chronometer (화이트리스트). 값·클릭은 NotificationHelper.buildCollabInviteView 가 얹는다.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="4dp"
+    android:paddingEnd="4dp"
+    android:paddingTop="2dp"
+    android:paddingBottom="4dp">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/collab_inv_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAppearance="@style/TextAppearance.Compat.Notification.Title"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:text="받은 협업 요청" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="3dp">
+
+            <Chronometer
+                android:id="@+id/collab_inv_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/TextAppearance.Compat.Notification.Line2"
+                android:textStyle="bold"
+                android:textColor="@color/collab_invite_blue"
+                android:includeFontPadding="false" />
+
+            <TextView
+                android:id="@+id/collab_inv_sub"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="5dp"
+                android:textAppearance="@style/TextAppearance.Compat.Notification.Line2"
+                android:maxLines="1"
+                android:ellipsize="end" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/collab_inv_btn"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:background="@drawable/noti_btn_accept"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="9dp"
+        android:paddingBottom="9dp"
+        android:text="수락하러 가기"
+        android:textColor="#FFFFFF"
+        android:textStyle="bold"
+        android:textSize="13sp"
+        android:includeFontPadding="false" />
+</LinearLayout>

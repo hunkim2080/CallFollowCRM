@@ -73,6 +73,7 @@ CLAUDE.md §0 이 가리키는 문서. **화면을 만들기 전 여기서 그 �
 | 전/후 사진 고르기 (내 기록 영상용) | `artifact/Y4yXkYBiEUW9e4ydeVAajZ` | 2026-10-28 「가」. 현장 사진에서 **앱이 콕콕 짚어주는 2단계**: ① "이 현장의 대표 사진을 골라주세요!"(⭐=완성/후, 기존 `isRepresentative`) → ② "시공 전 사진도 한 장 골라주세요"(🕐, 선택·건너뛰기 가능, 새 칸). 단계 진행바·배지(⭐대표/🕐전). 둘 다 있으면 영상에서 **전→후 와이프**, 전 없으면 대표 한 장(지금 그대로). **새 권한 불필요**(이미 올린 사진에 딱지만). 미착수. 연결: `RecordReel`(영상)·`RegionDot`·`SitePhotoEntity` |
 
 | 통화요약 좌우 쓸어넘기기 | `artifact/Ee6uhPwnbd2q7xqXutMU4D` | 2026-12-02 「가」. 채팅 통화요약 시트에서 **좌우로 쓸면 이 고객의 이전/다음 통화**(시간 오름차순 · 부재중·거절 제외). 맨 위 위치표시(‹ N/M번째 통화 · 날짜 › + 점), 통화 둘 이상일 때만. 갤러리식 기본 UX. 연결: `CallDetailPagerSheet`·`CallDetailBody`(chat 패키지) · `ChatScreen.callViewFor`/`callList` |
+| 협업 요청 알림 — 토스풍(3번안) | `artifact/TKGoj18NG8s7V1T8dJXHnw` | 2026-12-02 「가」(3번만). **협업 요청 푸시 알림**을 토스 쿠폰 알림처럼 — 접힌 2줄(「받은 협업 요청」 / 똑딱 카운트다운 `H:MM:SS` + 「남음 · 상대 현장」) + **오른쪽 파란 「수락하러 가기」 알약 버튼**. 펼치면 기존 [거절]/[수락]. 홈 카드(1번)·협업 현장(2번)은 안 함. 에뮬 라이트·다크 확인. 연결: `res/layout/notification_collab_invite.xml` · `NotificationHelper.buildCollabInviteView`/`showCollabInvite` · Chronometer countDown |
 
 ## ⚪ 옛것 — 참고만, 스펙 아님
 

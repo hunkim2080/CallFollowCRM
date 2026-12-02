@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 🤝 협업 요청 알림 '수락하러 가기' 파란 알약 버튼 바탕 (토스풍). RemoteViews 안전(shape drawable). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/collab_invite_blue" />
+    <corners android:radius="22dp" />
+</shape>
