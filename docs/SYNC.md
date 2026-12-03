@@ -17493,3 +17493,12 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 사장님: 버튼이 커서 아파트명이 안 보임. 옆 버튼을 '수락'으로 줄여 단지명 자리 확보.
 - 변경: `notification_collab_invite.xml` 버튼 글자 '수락하러 가기'→'수락', 14sp·좌우패딩 18dp(토스 알약). 펼침 네이티브 [거절]/[수락]은 그대로.
 - 검증: 에뮬 — 「[용인] 협업 요청 / 39:28 남음 · 수지 현장 [수락]」 아파트명 보임. 긴 단지명만 살짝 말줄임. 위 지역/단지명 변경과 한 배포.
+
+## 2026-12-03 16:30 · android — 「신규 문의」 알림 오판 fix: 통화만 한 미저장 번호의 첫 문자가 신규로 울리던 거
+사장님: 통화(4분 48초) 뒤 첫 문자가 온 미저장 번호인데 「신규 메시지」 알림음이 울림. "통화 한번 했으면 신규고객 아닌데."
+- 뿌리: 신규 판정(NewInquiry)이 **문자 기록만** 봄 — 통화 기록은 아예 안 봐서 "문자는 처음=신규"로 오판. 세 수신 경로(SmsReceiver·MMS훅·MMS폴링) 전부 공용 입구 `SmsContactCacheRepository.isNewInquiry` 경유라 한 곳만 고치면 다 고쳐짐(§12).
+- 정책(사장님 선택): **실제 통화(INCOMING/OUTGOING 중 duration>0)만** 신규 제외. 부재중·거절만 있는 번호의 첫 문자는 신규 유지.
+- 변경: `CallRecordDao` 에 earliestRealCallBySuffix/Exact(실제통화 가장 오래된 종료시각, 짧은번호는 PhoneMatch.isShort로 정확일치) 추가 · `SmsContactCacheRepository` 가 CallRecordDao 주입받아 isNewInquiry 에서 통화도 조회 · `NewInquiry.isNew(…, earliestRealCallMs, …)` 오버로드(순수+시험 6건) · AppContainer 배선 1줄.
+- 연결점 확인(§12-K): 홈 "오늘/어제 신규 문의" KPI 는 **별도 계산**이고 이미 통화기록(observeDistinctPhonesBefore) 반영 중 → 그대로 둠. 알림만 뒤처져 있던 것.
+- 검증: NewInquiryTest 6건 통과(통화 전/후·부재중·저장고객·시계밀림) · assembleRelease 7가드 통과(늘어난 곳 없음) · health 시험 1499건.
+- 폰 확인: 못 봄 — 실기에서 "통화만 한 번호가 처음 문자 보낼 때 신규음 안 울리는지" 눈확인 필요. 내부배포로 올림.

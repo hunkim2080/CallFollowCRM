@@ -27,4 +27,20 @@ object NewInquiry {
         if (cachedFirstMs == null) return true   // 캐시에 처음 보는 번호 = 신규
         return cachedFirstMs >= thisMs           // 가장 오래된 게 이 메시지 = 이게 최초 = 신규 (전 메시지가 있으면 false)
     }
+
+    /**
+     * 💬 **통화 이력까지 본 판정.** 문자 왕래뿐 아니라 **이 메시지보다 전에 실제 통화**(받은·건 전화가
+     *   성사된 것)가 있었으면 「신규 문의」가 아니다 — 전화로 이미 아는 사이이기 때문.
+     *
+     *   전엔 문자 기록만 봐서, **통화만 하고 문자는 이번이 처음**인 번호의 첫 문자가 「신규」로 울렸다.
+     *   (2026-12-03 사장님: "통화 한번 했으면 신규고객 아닌데" — 4분 48초 통화 뒤 첫 문자가 신규음)
+     *   부재중·거절만 있는 번호는 아직 **실제 통화 전**이라 첫 문자는 신규 유지. (실제 통화 = INCOMING/OUTGOING 중 duration>0)
+     *
+     * @param earliestRealCallMs 이 번호의 **가장 오래된 실제 통화** 종료시각. 없으면 null.
+     */
+    fun isNew(customerExists: Boolean, cachedFirstMsgMs: Long?, earliestRealCallMs: Long?, thisMs: Long): Boolean {
+        if (customerExists) return false
+        if (earliestRealCallMs != null && earliestRealCallMs < thisMs) return false  // 전에 실제 통화 = 아는 사이
+        return isNew(customerExists, cachedFirstMsgMs, thisMs)
+    }
 }

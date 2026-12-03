@@ -102,6 +102,25 @@ interface CallRecordDao {
     suspend fun countByPhone(phone: String): Int
 
     /**
+     * [before] 전에 이 번호와 **실제 통화**(받은·건 전화가 성사된 것, duration>0)가 있었나 — 가장 오래된 종료시각(없으면 null).
+     *   「신규 문의」 알림 판정용(NewInquiry). 부재중·거절은 아직 통화 전이라 뺀다. 보통 번호는 끝 8자리 매칭.
+     */
+    @Query("""
+        SELECT MIN(endedAt) FROM call_records
+        WHERE callType IN ('INCOMING','OUTGOING') AND duration > 0 AND endedAt < :before
+          AND replace(replace(phoneNumber, '-', ''), ' ', '') LIKE '%' || :suffix
+    """)
+    suspend fun earliestRealCallBySuffix(suffix: String, before: Long): Long?
+
+    /** 짧은 번호(114 등) — 끝자리 LIKE 는 '…0114' 남의 통화를 끌어오므로 번호 전체가 같을 때만. (PhoneMatch.isShort) */
+    @Query("""
+        SELECT MIN(endedAt) FROM call_records
+        WHERE callType IN ('INCOMING','OUTGOING') AND duration > 0 AND endedAt < :before
+          AND replace(replace(phoneNumber, '-', ''), ' ', '') = :number
+    """)
+    suspend fun earliestRealCallExact(number: String, before: Long): Long?
+
+    /**
      * 지정 시점 이후 부재중 통화. "미확인" KPI 의 통화 측 입력.
      * (수신/발신 = 이미 통화한 거라 미확인 아님. 거절도 사장님이 의식적으로 안 받은 거라 제외.)
      */

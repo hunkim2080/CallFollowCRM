@@ -1,7 +1,9 @@
 package com.detailline.callfollowcrm.data.repository
 
+import com.detailline.callfollowcrm.data.local.dao.CallRecordDao
 import com.detailline.callfollowcrm.data.local.dao.SmsContactCacheDao
 import com.detailline.callfollowcrm.data.local.entity.SmsContactCacheEntity
+import com.detailline.callfollowcrm.util.PhoneMatch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -12,7 +14,11 @@ import kotlinx.coroutines.flow.map
  *   - SmsRepository.SmsContact (풀스캔 결과) ↔ SmsContactCacheEntity (Room row)
  *   - HomeViewModel 은 SmsContact 그대로 사용 — entity 노출 안 함.
  */
-class SmsContactCacheRepository(private val dao: SmsContactCacheDao) {
+class SmsContactCacheRepository(
+    private val dao: SmsContactCacheDao,
+    // 「신규 문의」 판정이 문자뿐 아니라 **실제 통화 이력**도 보게 — 세 수신 경로 공용 한 곳(§12). (2026-12-03)
+    private val callRecordDao: CallRecordDao,
+) {
 
     fun observeAll(limit: Int = 500): Flow<List<SmsRepository.SmsContact>> =
         dao.observeAll(limit).map { entities -> entities.map { it.toContact() } }
@@ -27,7 +33,14 @@ class SmsContactCacheRepository(private val dao: SmsContactCacheDao) {
      */
     suspend fun isNewInquiry(suffix: String, customerExists: Boolean, thisMessageMs: Long): Boolean {
         val firstMs = runCatching { dao.findBySuffix(suffix)?.firstDateMsInScan }.getOrNull()
-        return com.detailline.callfollowcrm.domain.inbox.NewInquiry.isNew(customerExists, firstMs, thisMessageMs)
+        // 전에 이 번호와 실제 통화한 적이 있으면 신규 아님 — 짧은 번호(114)는 정확일치로 남의 통화 오매칭 방지.
+        val earliestCallMs = runCatching {
+            if (PhoneMatch.isShort(suffix)) callRecordDao.earliestRealCallExact(suffix, thisMessageMs)
+            else callRecordDao.earliestRealCallBySuffix(suffix, thisMessageMs)
+        }.getOrNull()
+        return com.detailline.callfollowcrm.domain.inbox.NewInquiry.isNew(
+            customerExists, firstMs, earliestCallMs, thisMessageMs
+        )
     }
 
     /** 풀스캔 결과로 통째 rebuild — 앱 첫 실행 또는 정기 정합성 체크. */
