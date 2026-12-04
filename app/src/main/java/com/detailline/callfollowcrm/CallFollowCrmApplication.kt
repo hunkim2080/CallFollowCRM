@@ -93,9 +93,16 @@ class CallFollowCrmApplication : Application() {
                 // 📇 앱이 앞으로 올 때(백→포) 폰 연락처 이름 새로고침 — 폰에 막 저장한 이름을 바로 비춰준다.
                 //   (2026-11-16 사장님: "폰에 저장된 이름이 여전히 번호로 뜬다") 캐시 비우고 빈 고객 이름만 채움(공용, §12).
                 //   권한 없으면 no-op·수동 이름은 안 건드림. 60초 폴링이 아니라 복귀 때만이라 낭비 없음.
-                if (cameToForeground) appScope.launch {
-                    com.detailline.callfollowcrm.util.ContactNameResolver.clearCache()
-                    runCatching { container.customerRepository.fillBlankNamesFromContacts(this@CallFollowCrmApplication) }
+                if (cameToForeground) {
+                    appScope.launch {
+                        com.detailline.callfollowcrm.util.ContactNameResolver.clearCache()
+                        runCatching { container.customerRepository.fillBlankNamesFromContacts(this@CallFollowCrmApplication) }
+                    }
+                    // 📋 포그라운드로 돌아올 때 **설정 스냅샷 재전송** — 권한/기본앱을 켜고 앱으로 돌아오면 관제실에 바로 반영.
+                    //   (2026-12-04 사장님: 옆에서 폰 받아 인증·설정 다 해줬는데 대시보드엔 아침 "위험·전부 거부"로 남아 착시.
+                    //    전엔 앱 시작·업종선택·온보딩·채팅 때만 보내 — 설정 끝내고 돌아온 순간을 못 잡았다.)
+                    //   바뀐 것만 보낸다(지문 비교, SetupSnapshotReporter) — 안 바뀌었으면 네트워크 안 탐. 전송 자리는 한 곳(§12).
+                    this@CallFollowCrmApplication.reportSetupSnapshot()
                 }
             }
             override fun onActivityStopped(activity: Activity) { started--; if (started <= 0) { started = 0; isForeground = false } }
