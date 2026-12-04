@@ -27111,17 +27111,10 @@ async def auth_request_code(req: AuthCodeRequest, request: Request) -> dict:
                     "010-3969-0479 로 문자 주시면 도와드릴게요."
                 )
         code = f"{_secrets_auth.randbelow(1_000_000):06d}"
-        # ⚠️ INSERT OR REPLACE 라 **누적·인증시각을 같이 넣어야** 지워지지 않는다.
-        con.execute(
-            "INSERT OR REPLACE INTO auth_codes "
-            "(phone, code, expires_at_ms, attempts, last_sent_ms, sent_today, sent_day, "
-            " sent_total, verified_at_ms) "
-            "VALUES (?, ?, ?, 0, ?, ?, ?, ?, "
-            "        (SELECT verified_at_ms FROM auth_codes WHERE phone = ?))",
-            (phone, code, now + AUTH_CODE_TTL_SEC * 1000, now, sent_today + 1, today,
-             sent_total + 1, phone),
-        )
-        con.commit()
+        # 📨 **횟수는 여기서 올리지 않는다 — 문자가 진짜 나간 뒤에만 기록한다**(아래 발송 성공 후). (2026-12-04 사장님)
+        #   전엔 보내기 전에 sent_today/sent_total 를 올려, SOLAPI 실패(502)해도 손님 횟수가 깎였다 —
+        #   발신번호 만료 때 애먼 가입자가 하루한도(AUTH_CODE_MAX_PER_DAY)에 막혔다.
+        #   (대가: cap 확인~발송 사이 await 동안 동시요청이 옛 횟수를 볼 수 있으나, 1분 간격·가입 특성상 무시 가능.)
     # 추가86c — 브랜딩 + 발신전용 안내(사장님 2026-07-31). 앱 자동읽기 호환:
     #   "인증번호" 키워드 유지 + 6자리 코드를 본문 맨 앞쪽(다른 6자리+숫자보다 앞)에 둠.
     #   발신전용 문구엔 6자리 숫자 넣지 않음(자동입력 오인 방지).
@@ -27136,7 +27129,18 @@ async def auth_request_code(req: AuthCodeRequest, request: Request) -> dict:
         f"※ 요청하신 게 아니면 무시하세요. 계속 오면 010-3969-0479 로 문자 주세요.",
         kind="인증번호",
     )
+    # 📨 문자가 **성공적으로 접수된 뒤에만** 횟수를 기록한다 — 발송 실패(502)면 여기까지 못 와 횟수가 안 깎인다. (2026-12-04 사장님)
+    #   INSERT OR REPLACE 라 누적·인증시각을 같이 넣어야 지워지지 않는다. (옛 자리: cap 확인 블록 안 → 발송 전이라 버그)
     with db_conn() as con:
+        con.execute(
+            "INSERT OR REPLACE INTO auth_codes "
+            "(phone, code, expires_at_ms, attempts, last_sent_ms, sent_today, sent_day, "
+            " sent_total, verified_at_ms) "
+            "VALUES (?, ?, ?, 0, ?, ?, ?, ?, "
+            "        (SELECT verified_at_ms FROM auth_codes WHERE phone = ?))",
+            (phone, code, now + AUTH_CODE_TTL_SEC * 1000, now, sent_today + 1, today,
+             sent_total + 1, phone),
+        )
         con.execute(
             "INSERT INTO auth_ip_quota (ip, day, n) VALUES (?, ?, 1) "
             "ON CONFLICT(ip, day) DO UPDATE SET n = n + 1",
