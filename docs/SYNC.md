@@ -17527,3 +17527,14 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 변경: `TodayWidgetProvider.kt` 1곳만. 서버/API/DB/프로토 무변경. 위젯 오늘카드·주간7칸·'·N곳'이 전부 같은 `all` 에서 나와 한 번에 같이 고쳐짐(§12-K).
 - 폰 확인: 못 봄 — 깜빡임은 **LTE 불안정 환경**이라야 재현. 사장님 실기(S9/업무폰 위젯) 눈확인 요망. assembleRelease BUILD=0·가드7 통과.
 - 다음 액션: 없음
+
+## 2026-12-07 15:30 · android — 채팅 통화카드 "이 통화로 후속 문자 쓰기" 버튼이 사라지던 것 복구
+사장님 "통화 끝나고 후속문자 준비하는 그 버튼 없어졌더라" → 짚어보니 **버튼이 초안 있을 때만** 뜨는 구조였음.
+- 뿌리: `ChatCallDetailSheet` 의 파란 버튼이 `summary.recommendedMessage` (= 서버 `suggested_followup_sms`) **비면 숨겨짐**. Haiku 가 통화에 따라 후속문자 초안을 안 쓰면 버튼이 조용히 사라져 "없어졌다"가 됨.
+- 고침(사장님 선택 = "서버로 깔끔히 정리해서 담기"): 요약(bullets) 있으면 **버튼 항상 표시**. 누르면 — 초안 있으면 그대로 담고, **없으면 그 자리에서 서버로 '통화요약 → 문자' 정리**(스피너 '문자로 정리하는 중…') 후 입력칸에 담고 시트 닫음. 실패하면 토스트(§13①). 연타는 생성중 플래그+버튼 disable 로 막음(§13③).
+- §12: 재생성 로직(요약텍스트→summarize→followupSms→DB저장)을 공용 `ai/CallFollowupDrafter.regenerate(container, summary, raw)` 로 빼서 **'요약 수정'(updateCallSummary)과 한 길**로 합침(두 벌 제거). 입력칸 삽입은 `ChatScreen.insertDraft` 한 람다를 두 콜백(초안/서버정리)이 공용. 중복 재확인: 버튼문구 1·재생성 1·recommendedMessage UI소비 1(그 버튼)·삽입 1 — 늘어난 곳 0.
+- §12-K 연결점: `recommendedMessage` 그리는 UI 는 그 버튼 한 곳뿐(CallSummaryScreen 은 followupSms 로 도는 별개 흐름). DB 저장분은 다음 열람 때 '초안 있음'으로 자동 전환.
+- 변경 파일: `ChatCallDetailSheet.kt`(버튼 항상표시+스피너+onDraftFromSummary) · `ChatViewModel.kt`(draftFollowupFromSummary+슬림) · `ChatScreen.kt`(배선·insertDraft 공용) · 신규 `ai/CallFollowupDrafter.kt`. 서버/프로토 무변경(서버 `suggested_followup_sms` 그대로 사용).
+- 검증: assembleRelease BUILD=0·가드7 통과(dup 18/18·size 안 늘어남 — 공용 분리로 ChatViewModel 되레 줄임) · testReleaseUnitTest 통과(1499건) · health 기록.
+- 폰 확인: 못 봄 — 실기에서 ①초안 있는 통화 버튼 즉시담기 ②초안 없는 통화 버튼 눌러 서버정리 담기 눈확인 요망. 내부배포로 올림.
+- 다음 액션: 없음

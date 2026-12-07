@@ -1692,24 +1692,35 @@ fun ChatScreen(
     // 통화 상세 시트 — 탭한 통화에서 열리고, 좌우로 쓸면 이 고객의 다른 통화로 넘어간다.
     //   그리는 내용·콜백은 CallDetailPagerSheet 한 곳(두 벌 금지 §12). (2026-12-02 사장님)
     openCallRecordId?.let { startId ->
+        val followupGenFor by viewModel.followupGenFor.collectAsState()
+        // 입력칸에 담기 — 초안 담기(onUseAsDraft)와 서버 정리 담기(onDraftFromSummary 성공)가 **같은 삽입**을 쓴다(두 벌 X §12).
+        //   이미 들어와 있으면 또 붙이지 않는다 — 두 번 눌러 같은 글이 두 번 들어가던 것. (2026-09-17)
+        val insertDraft: (String) -> Unit = { msg ->
+            setInput(
+                when {
+                    input.isBlank() -> msg
+                    input.contains(msg) -> input
+                    else -> input + "\n" + msg
+                }
+            )
+            // 입력칸(맨 아래)으로 내려가 '여기 썼구나' 바로 보이게. reverseLayout → index 0 = 맨 아래. (2026-09-01)
+            scope.launch {
+                runCatching { listState.animateScrollToItem(0) }
+                runCatching { composerFocusRequester.requestFocus() }
+            }
+        }
         CallDetailPagerSheet(
             calls = callList,
             startRecordId = startId,
             viewFor = callViewFor,
             recordingConnected = recordingConnected,
-            onUseAsDraft = { msg ->
-                // 이미 들어와 있으면 또 붙이지 않는다 — 두 번 눌러 같은 글이 두 번 들어가던 것. (2026-09-17)
-                setInput(
-                    when {
-                        input.isBlank() -> msg
-                        input.contains(msg) -> input
-                        else -> input + "\n" + msg
-                    }
-                )
-                // 입력칸(맨 아래)으로 내려가 '여기 썼구나' 바로 보이게. reverseLayout → index 0 = 맨 아래. (2026-09-01)
-                scope.launch {
-                    runCatching { listState.animateScrollToItem(0) }
-                    runCatching { composerFocusRequester.requestFocus() }
+            generatingFollowupFor = followupGenFor,
+            onUseAsDraft = insertDraft,
+            onDraftFromSummary = { s ->
+                // 초안 없는 통화 — 서버로 '통화요약 → 문자' 정리 후 담고, 그때 시트 닫는다. (2026-12-07 사장님)
+                viewModel.draftFollowupFromSummary(s) { msg ->
+                    insertDraft(msg)
+                    openCallRecordId = null
                 }
             },
             onSummarizeCall = { rec ->

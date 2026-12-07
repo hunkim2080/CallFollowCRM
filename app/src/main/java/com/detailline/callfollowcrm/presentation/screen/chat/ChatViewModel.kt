@@ -467,24 +467,26 @@ class ChatViewModel(
             val edited = summary.copy(summaryText = trimmed, updatedAt = System.currentTimeMillis())
             container.callSummaryRepository.update(edited)   // 요약 즉시 반영
             _toast.value = "통화 요약 수정 · 후속문자도 다시 정리 중…"
-            // 후속문자를 수정된 요약 기준으로 재생성 → DB 갱신되면 카드 버튼이 자동으로 새 문자를 씀(요약 카드는 DB observe).
-            val phone = summary.phoneNumber
-            val fresh = if (phone.isNullOrBlank()) null else runCatching {
-                val customer = container.customerRepository.findByPhone(phone)
-                container.callSummaryServerRepository.summarize(
-                    phone = phone,
-                    rawText = trimmed,
-                    startedAtMs = summary.recordedAt ?: System.currentTimeMillis(),
-                    customerName = customer?.name,
-                    customerMemo = customer?.memo
-                ).getOrNull()?.followupSms?.takeIf { it.isNotBlank() }
-            }.getOrNull()
-            if (fresh != null) {
-                container.callSummaryRepository.update(edited.copy(recommendedMessage = fresh, updatedAt = System.currentTimeMillis()))
-                _toast.value = "요약·후속문자 새로 정리 완료"
-            } else {
-                _toast.value = "통화 요약을 수정했어요"
-            }
+            // 수정본 기준 후속문자 재생성(공용 CallFollowupDrafter — DB observe → 카드 버튼 새 문자).
+            val fresh = com.detailline.callfollowcrm.ai.CallFollowupDrafter.regenerate(container, edited, trimmed)
+            _toast.value = if (fresh != null) "요약·후속문자 새로 정리 완료" else "통화 요약을 수정했어요"
+        }
+    }
+
+    // 요약은 있는데 후속문자 초안이 없는 통화 — 눌렀을 때 서버로 정리해 입력칸에 담는다(onReady=메인 1회). 연타는 플래그로 막음(§13③).
+    //   (2026-12-07 사장님: 초안 유무로 버튼 숨기니 "없어졌다" → 요약 있으면 늘 띄우고 없으면 그때 만든다.)
+    private val _followupGenFor = MutableStateFlow<Long?>(null)   // '문자로 정리' 중인 통화요약 id (버튼 스피너)
+    val followupGenFor = _followupGenFor.asStateFlow()
+    fun draftFollowupFromSummary(
+        summary: com.detailline.callfollowcrm.data.local.entity.CallSummaryEntity, onReady: (String) -> Unit,
+    ) {
+        if (_followupGenFor.value != null) return
+        _followupGenFor.value = summary.id
+        viewModelScope.launch {
+            val text = com.detailline.callfollowcrm.ai.CallFollowupDrafter
+                .regenerate(container, summary, summary.summaryText?.trim().orEmpty())
+            if (text != null) onReady(text) else _toast.value = "통화 요약으로 문자를 못 만들었어요. 잠시 후 다시 해주세요"
+            _followupGenFor.value = null
         }
     }
 

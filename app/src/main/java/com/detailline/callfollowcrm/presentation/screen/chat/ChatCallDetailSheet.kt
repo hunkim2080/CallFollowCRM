@@ -88,12 +88,14 @@ internal fun CallDetailBody(
     summary: CallSummaryEntity?,
     isSummarizing: Boolean,
     isRedoing: Boolean,
+    generatingFollowup: Boolean,
     audioUri: String?,
     audioDurationMs: Long?,
     recordingConnected: Boolean,
     noRecordingHere: Boolean,
     noRecordingWhy: String?,
     onUseAsDraft: (String) -> Unit,
+    onDraftFromSummary: () -> Unit,
     onSummarizeCall: () -> Unit,
     onEditSummary: (String) -> Unit,
     onToggleTodo: (String) -> Unit,
@@ -364,16 +366,29 @@ internal fun CallDetailBody(
                     Text("요약 수정", color = AppTheme.colors.primaryText, style = AppType.label)
                 }
             }
-            // 후속 문자 — 요약 바로 아래 파란 버튼. 누르면 시트 닫고 입력칸에 담는다.
-            summary?.recommendedMessage?.takeIf { it.isNotBlank() }?.let { draft ->
+            // 후속 문자 — 요약 바로 아래 파란 버튼. **요약이 있으면 늘 뜬다.** (2026-12-07 사장님: 초안 유무로 숨기니 "버튼 없어졌다")
+            //   · 초안(recommendedMessage) 있으면 → 시트 닫고 바로 입력칸에 담기.
+            //   · 초안 없으면 → 그 자리에서 서버로 '통화요약 → 문자' 한 번 정리해 담기(onDraftFromSummary · 생성 중 스피너).
+            if (bullets.isNotEmpty()) {
+                val draft = summary?.recommendedMessage?.takeIf { it.isNotBlank() }
                 Box(
                     Modifier.fillMaxWidth().padding(top = AppSpace.s8).clip(AppShape.md)
                         .background(AppTheme.colors.primary)
-                        .clickable { onClose(); onUseAsDraft(draft) }
+                        .clickable(enabled = !generatingFollowup) {
+                            if (draft != null) { onClose(); onUseAsDraft(draft) } else onDraftFromSummary()
+                        }
                         .padding(vertical = 14.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("이 통화로 후속 문자 쓰기", color = AppTheme.colors.textOnPrimary, style = AppType.headline)
+                    if (generatingFollowup) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(color = AppTheme.colors.textOnPrimary, strokeWidth = 2.dp, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("문자로 정리하는 중…", color = AppTheme.colors.textOnPrimary, style = AppType.headline)
+                        }
+                    } else {
+                        Text("이 통화로 후속 문자 쓰기", color = AppTheme.colors.textOnPrimary, style = AppType.headline)
+                    }
                 }
             }
         }
@@ -489,7 +504,9 @@ internal fun CallDetailPagerSheet(
     startRecordId: Long,
     viewFor: (CallRecordEntity) -> CallCardView,
     recordingConnected: Boolean,
+    generatingFollowupFor: Long?,
     onUseAsDraft: (String) -> Unit,
+    onDraftFromSummary: (CallSummaryEntity) -> Unit,
     onSummarizeCall: (CallRecordEntity) -> Unit,
     onEditSummary: (CallSummaryEntity, String) -> Unit,
     onToggleTodo: (CallSummaryEntity, String) -> Unit,
@@ -574,12 +591,14 @@ internal fun CallDetailPagerSheet(
                     summary = v.summary,
                     isSummarizing = v.summarizing,
                     isRedoing = v.redoing,
+                    generatingFollowup = (v.summary?.id != null && v.summary?.id == generatingFollowupFor),
                     audioUri = v.audioUri,
                     audioDurationMs = v.audioDurationMs,
                     recordingConnected = recordingConnected,
                     noRecordingHere = v.noRecordingHere,
                     noRecordingWhy = v.noRecordingWhy,
                     onUseAsDraft = onUseAsDraft,
+                    onDraftFromSummary = { v.summary?.let { onDraftFromSummary(it) } },
                     onSummarizeCall = { onSummarizeCall(rec) },
                     onEditSummary = { t -> v.summary?.let { onEditSummary(it, t) } },
                     onToggleTodo = { todo -> v.summary?.let { onToggleTodo(it, todo) } },
