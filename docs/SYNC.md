@@ -17519,3 +17519,11 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 라이브 적용(GOTCHAS §3): scp 패치스크립트 → 사본 dry-run(PATCH OK·py_compile OK) → 백업 `main.py.bak-20261204-164425` → 교체 → py_compile 재확인 → kickstart → **smoke 10/10 통과**. 통짜배포(deploy_phase1.sh) 안 씀.
 - repo `server/main.py` 도 같은 변경 커밋·push(§3-8). 서버는 upload 태그 아님(앱만).
 - 폰 확인: 해당없음(서버). 행동검증=발신번호 살아난 지금은 성공경로만 — 실패경로(횟수 보존)는 코드 검토로 확인. smoke 10/10.
+
+## 2026-12-07 10:09 · android
+위젯 '오늘 갈 현장' 협업이 1분마다 생겼다 없어졌다 깜빡이던 버그 수정 (사장님 신고 — LTE 환경)
+- 뿌리: `TodayWidgetProvider.update()` 가 협업을 **매 60초 틱마다 서버 직빵(withMe)으로만** 당김 → LTE 끊기면 실패→협업 목록이 빈값으로 덮여 위젯에서 **협업이 사라짐**, 다음 성공 틱에 다시 뜸 → 깜빡. (내 건·A/S 는 로컬 DB라 안 깜빡, 협업만)
+- 고침: 서버 호출 실패(`!networkOk`)면 **메모리 `collabEventCenter.acceptedUpcoming` 로 유지**(마지막 성공분). 성공이면 서버가 최종(빈 목록이면 진짜 끝난 협업 → 그대로 사라짐, §13②). 집 안 홈 카드(HomeViewModel)·길찾기(WidgetNavigationActivity)가 이미 쓰던 방식 → 위젯만 유별났던 것을 맞춤(일관성↑).
+- 변경: `TodayWidgetProvider.kt` 1곳만. 서버/API/DB/프로토 무변경. 위젯 오늘카드·주간7칸·'·N곳'이 전부 같은 `all` 에서 나와 한 번에 같이 고쳐짐(§12-K).
+- 폰 확인: 못 봄 — 깜빡임은 **LTE 불안정 환경**이라야 재현. 사장님 실기(S9/업무폰 위젯) 눈확인 요망. assembleRelease BUILD=0·가드7 통과.
+- 다음 액션: 없음

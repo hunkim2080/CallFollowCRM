@@ -119,8 +119,14 @@ class TodayWidgetProvider : AppWidgetProvider() {
                     .onSuccess { collab = it }
                     .onFailure { networkOk = false }
             }
+            // 🔌 서버를 못 불렀으면(LTE 깜빡·도즈) **방금 전 받아둔 메모리(acceptedUpcoming)로 유지** — 안 그러면
+            //   1분 틱마다 성공↔실패가 갈려 협업 현장이 **생겼다 없어졌다** 깜빡인다. (2026-12-07 사장님 신고)
+            //   집 안 홈 카드(HomeViewModel.585)·길찾기(WidgetNavigationActivity.43)는 이미 acceptedUpcoming 을 쓴다 — 위젯만 서버 직빵이었다.
+            //   성공이면(빈 목록이라도) 서버가 최종(§13②) — 진짜 끝난 협업은 그대로 사라진다.
+            val cachedCollab = app.container.collabEventCenter.acceptedUpcoming.value
+            if (!networkOk) collab = cachedCollab
             // Optimistic progress from the existing outbox path wins until the next server poll.
-            val local = app.container.collabEventCenter.acceptedUpcoming.value.associateBy { it.shareId }
+            val local = cachedCollab.associateBy { it.shareId }
             collab = collab.map { s -> local[s.shareId]?.let { s.copy(progress = it.progress) } ?: s }
             all += collab.filter {
                 it.status == "accepted" && it.scheduledAtMs >= today &&
