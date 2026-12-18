@@ -69,7 +69,7 @@ private val Tag = Color(0xFF3A4250)
 private val Sub = Color(0xFF8A93A2)
 
 /** 📵 인증문자가 안 올 때 **사람에게 닿는 유일한 길.** 사장님이 직접 정한 번호. (2026-09-30 바뀜) */
-private const val HELP_PHONE = "010-8005-6674"
+private const val HELP_PHONE = "010-3969-0479"
 
 /**
  * 📵 신고 문자 본문 — **사장님이 직접 적어주신 문장 그대로.** (2026-09-30)
