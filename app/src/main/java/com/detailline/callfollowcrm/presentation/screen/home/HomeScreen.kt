@@ -1751,7 +1751,7 @@ fun HomeScreen(
                 // 📁 광고함 제거 (2026-07-11 사장님) — 걸러낸 광고는 이제 '문자함' 탭에 '광고' 딱지로 표시.
                 //   상담함에서 광고를 빼는 렌더 필터(ads/adSuffixes)는 유지 → 상담함은 계속 깨끗.
 
-                item(key = "fab-spacer") { Spacer(Modifier.height(16.dp)) } // 리스트 끝 여백(FAB 없음 → 80→16, 하단 흰 공백 제거. 2026-07-01 사장님)
+                item(key = "fab-spacer") { Spacer(Modifier.height(88.dp)) } // 리스트 끝 여백=✏️FAB(56+틈16+숨)가 맨밑 카드 [확인] 안 가리게. FAB 복귀로 16→88 복원(2026-12-30 사장님 실측)
             }
             // 2026-05-27 사장님 보고 fix:
             //   Material3 1.2.x PullToRefreshContainer 가 idle 일 때도 작은 회색 원으로 보이는 버그.
