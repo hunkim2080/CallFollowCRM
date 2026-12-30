@@ -1532,7 +1532,19 @@ fun HomeScreen(
                 // ⏸️ [보류] 본문 — 프로토 artifact/D4EwQSrXk4TFPzc9gjW6Cs. 맨 위 안전망 띠(3주째 조용한 **한 명**) + 보류 카드들.
                 //   가장 오래 조용한 사람이 위 — 띠가 가리키는 사람이 바로 아래 보인다. 판정·주 수는 OnHold 한 곳.
                 if (inboxChip == "onhold") {
-                    onHoldSection(chipItems, inboxNowMs, onOpenChat = onOpenChat, onSchedule = onOpenCustomerSchedule)
+                    onHoldSection(
+                        chipItems, inboxNowMs,
+                        onOpenChat = onOpenChat,
+                        onSchedule = onOpenCustomerSchedule,
+                        // ⏸️ [정리] = 보류에서 바로 뺌(돈 그대로). 되돌리기 스낵바로 잘못 눌렀을 때 복구. (2026-12-30 사장님)
+                        onClear = { cid, at, reason ->
+                            viewModel.clearHold(cid)
+                            scope.launch {
+                                val r = snackbarHostState.showBrief("보류에서 정리했어요", actionLabel = "되돌리기")
+                                if (r == SnackbarResult.ActionPerformed) viewModel.restoreHold(cid, at, reason)
+                            }
+                        }
+                    )
                 }
 
                 // 📭 아무 대화도 없는 첫 폰에서만 막내 인사. 대화가 있으면 아래 '최근 대화' 가 맡고,

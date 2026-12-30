@@ -1424,6 +1424,16 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** ⏸️ 보류 정리 — 보류 목록에서 뺀다(onHoldAt 비움). 돈·기록·이유 메모는 그대로(setOnHold 가 안 건드림).
+     *   「풀기」(CustomerHoldFlow.release)와 같은 repo 원시연산(setOnHold null) — 역할만 다르다(연락 끊긴 건 닫기). (2026-12-30 사장님) */
+    fun clearHold(customerId: Long) = viewModelScope.launch {
+        SaveGuard.run("보류 정리", _toast) { container.customerRepository.setOnHold(customerId, null, null) }
+    }
+    /** 보류 정리 되돌리기 (스낵바 '되돌리기') — 원래 보류 시각·이유로 되돌린다. */
+    fun restoreHold(customerId: Long, at: Long, reason: String?) = viewModelScope.launch {
+        SaveGuard.run("보류 정리 되돌리기", _toast) { container.customerRepository.setOnHold(customerId, at, reason) }
+    }
+
     /**
      * 완료 + 잔금 완납 처리 — 완료 팝업에서 "잔금 다 받았어요" 선택 시. (2026-06-15 사장님)
      *   balanceAmount 비어 있으면 (총액-계약금)으로 채우고 balancePaidAt=now → 고객상세 '잔금 받음' + 미수금에서 빠짐.

@@ -64,7 +64,8 @@ internal fun LazyListScope.onHoldSection(
     holdItems: List<HomeItem>,
     nowMs: Long,
     onOpenChat: (phone: String, customerId: Long?) -> Unit,
-    onSchedule: (customerId: Long) -> Unit
+    onSchedule: (customerId: Long) -> Unit,
+    onClear: (customerId: Long, at: Long, reason: String?) -> Unit
 ) {
     if (holdItems.isEmpty()) return
     val holdSorted = holdItems.sortedBy { quietSinceOf(it) }
@@ -85,7 +86,8 @@ internal fun LazyListScope.onHoldSection(
             c = hc, quietSinceMs = quietSinceOf(h), nowMs = nowMs,
             onOpen = { onOpenChat(h.record.phoneNumber, hc.id) },   // 카드/번호 탭 = 그 손님 대화로 (상담함 표준)
             onSchedule = { onSchedule(hc.id) },
-            onSms = { onOpenChat(h.record.phoneNumber, hc.id) }
+            onSms = { onOpenChat(h.record.phoneNumber, hc.id) },
+            onClear = { onClear(hc.id, hc.onHoldAt ?: nowMs, hc.onHoldReason) }
         )
     }
 }
@@ -136,7 +138,8 @@ internal fun OnHoldCard(
     nowMs: Long,
     onOpen: () -> Unit,
     onSchedule: () -> Unit,
-    onSms: () -> Unit
+    onSms: () -> Unit,
+    onClear: () -> Unit
 ) {
     val col = AppTheme.colors
     val name = c.name?.takeIf { it.isNotBlank() } ?: PhoneNumberFormatter.format(c.phoneNumber)
@@ -204,6 +207,12 @@ internal fun OnHoldCard(
                         .clickable(onClick = onSms).padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) { Text("안부 문자", style = AppType.headline, color = col.textSub, textAlign = TextAlign.Center) }
+                // ⏸️ 정리 — 보류 목록에서 바로 뺌(연락 끊긴 건 닫기). 돈은 그대로·되돌리기 가능. 빨간 테두리. (2026-12-30 사장님)
+                Box(
+                    Modifier.clip(AppShape.md).background(col.surface).border(1.dp, col.unpaidText, AppShape.md)
+                        .clickable(onClick = onClear).padding(horizontal = 16.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text("정리", style = AppType.headline, color = col.unpaidText, textAlign = TextAlign.Center) }
             }
         }
     }

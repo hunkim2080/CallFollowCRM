@@ -17554,3 +17554,9 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 변경: 홈 상담함 LazyColumn 끝 fab-spacer 높이만. 인터페이스/API/데이터 모델 변화 없음
 - 폰 확인: 못 봄 (내부배포 올리고 S23U 확인 대기)
 - 다음 액션: 2026-12-30 사장님 개선요청 11건 중 ⑨만 처리. 나머지는 프로토 먼저(§0) — project_improvement_backlog_dec2026
+
+## 2026-12-30 22:22 · android
+홈/채팅 UX 개선 2건 — ③ ⊕ 첨부시트: 자주 쓰는 동작(견적·일정·문구·앨범) 위로, 최근 사진은 접는 토글로 / ⑤ 보류 카드에 [정리] 버튼(+되돌리기 스낵바)
+- 변경: ChatPhotoPickerSheet(⊕시트 재배치·사진 접기), HomeOnHoldParts([정리] 버튼), HomeViewModel(clearHold/restoreHold — setOnHold null 재사용, 풀기와 같은 repo 원시연산), HomeScreen(배선). API/데이터 모델 무변경
+- 폰 확인: 못 봄 (내부배포 올리고 S23U 확인 대기)
+- 다음 액션: 2026-12-30 개선 11건 중 ③⑤ 완료. ④(날짜→2지선다)·⑩(현장명 토글) 진행 예정. project_improvement_backlog_dec2026

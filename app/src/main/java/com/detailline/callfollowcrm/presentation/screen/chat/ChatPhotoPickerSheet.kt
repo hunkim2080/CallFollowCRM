@@ -276,6 +276,8 @@ private fun ChatPhotoPickerSheet(
     // null = 불러오는 중(자리표시 타일). 권한 허용/부분 변경 시 reloadKey++ 로 다시 읽는다.
     var photos by remember { mutableStateOf<List<GalleryPhoto>?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
+    // 📷 최근 사진 줄은 기본 접힘 — 사진 첨부는 자주 안 해서(2026-12-30 사장님), 펼칠 때만 보인다.
+    var photosExpanded by remember { mutableStateOf(false) }
     val partial = remember(reloadKey) { PermissionHelper.isPartialGallery(ctx) }
     val granted = remember(reloadKey) { PermissionHelper.hasGalleryImages(ctx) }
     val permLauncher = rememberLauncherForActivityResult(
@@ -293,72 +295,14 @@ private fun ChatPhotoPickerSheet(
     }
 
     AppSheet(onDismiss = onDismiss) {
-        // 머리: 최근 사진 ……… [첨부 N]
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "최근 사진", style = AppType.headline, fontWeight = FontWeight.ExtraBold,
-                color = AppTheme.colors.text, modifier = Modifier.weight(1f)
-            )
-            val can = selected.isNotEmpty()
-            Box(
-                Modifier.clip(AppShape.pill)
-                    .background(if (can) AppTheme.colors.primary else AppTheme.colors.neutral.copy(alpha = 0.4f))
-                    .clickable(enabled = can) { onAttachSelected() }
-                    .padding(horizontal = 15.dp, vertical = 7.dp)
-            ) {
-                Text(if (can) "첨부 ${selected.size}" else "첨부", style = AppType.label, color = AppTheme.colors.textOnPrimary)
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-
-        // 🔒 34+ 부분 허용 — 「최근 사진」이 폰 전체가 아니라 허용한 사진만이라는 걸 알린다.
-        if (partial) {
-            PartialAccessBar { permLauncher.launch(PermissionHelper.galleryImagePermissions()) }
-            Spacer(Modifier.height(10.dp))
-        }
-
-        // 최근 사진 가로줄 — 맨 앞은 카메라. 시트 끝까지 닿게 좌우 여백 밖으로 뺀다.
-        val list = photos
-        LazyRow(
-            modifier = Modifier.bleed(SHEET_SIDE).fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            item(key = "camera") { CameraTile(onCamera) }
-            when {
-                // 권한 없음 — '사진 허용' 타일(빈 목록처럼 안 보이게). 누르면 권한을 묻는다.
-                !granted && !partial -> item(key = "perm") { PermTile { permLauncher.launch(PermissionHelper.galleryImagePermissions()) } }
-                // 불러오는 중 — 자리표시 타일(없다가 툭 생기지 않게).
-                list == null -> items(3) { Box(Modifier.size(TILE).clip(AppShape.md).background(AppTheme.colors.surfaceMuted)) }
-                list.isEmpty() -> item(key = "empty") {
-                    Box(Modifier.height(TILE).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            if (partial) "허용한 사진이 없어요." else "사진이 없어요.",
-                            style = AppType.body, color = AppTheme.colors.textSub
-                        )
-                    }
-                }
-                else -> items(list, key = { it.uri.toString() }) { p ->
-                    RecentTile(
-                        photo = p,
-                        order = selected.indexOf(p.uri) + 1,
-                        onEdit = { onEdit(list.map { it.uri }, list.indexOf(p)) },
-                        onToggle = { onToggle(p.uri) }
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-
-        // 둥근 아이콘 그리드 (카카오식) — 앨범/견적/일정/문구/대표질문 [+글 있으면 문구로 저장]. 4칸씩 줄바꿈.
-        //   「앨범」 = 시스템 사진 선택기(앨범 전체) — 전엔 아래 '전체 보기' 줄이었다.
-        Box(Modifier.bleed(SHEET_SIDE).fillMaxWidth().height(1.dp).background(AppTheme.colors.line))
-        Spacer(Modifier.height(8.dp))
+        // ⊕ 자주 쓰는 동작 먼저 — 둥근 아이콘 그리드(견적/일정/문구/앨범 [+글 있으면 문구로 저장]). 4칸씩 줄바꿈.
+        //   전엔 최근 사진 가로줄이 맨 위라 자주 쓰는 동작이 맨 밑에 깔렸다 → 동작을 위로, 사진은 아래 접어 둠(2026-12-30 사장님).
+        //   「앨범」 = 시스템 사진 선택기(앨범 전체). 사진 관련이라 접히는 사진 줄 바로 위에 둔다.
         val actions = buildList {
-            add(GridAction(Icons.Default.PhotoLibrary, "앨범", AppTheme.colors.caution, onAlbum))
             add(GridAction(Icons.Default.Description, "견적 작성", AppTheme.colors.primary, onEstimate))
             add(GridAction(Icons.Default.DateRange, "내 일정", AppTheme.colors.category, onSchedule))
             add(GridAction(Icons.AutoMirrored.Filled.Chat, "문구 넣기", AppTheme.colors.done, onTemplate))
+            add(GridAction(Icons.Default.PhotoLibrary, "앨범", AppTheme.colors.caution, onAlbum))
             // 입력창에 글/사진이 있을 때만 — 전엔 ⊕ 풍선 메뉴의 '이 글을 문구로 저장'. (2026-09-16 자리 유지)
             if (canSaveText) add(GridAction(Icons.Default.Save, "문구로 저장", AppTheme.colors.done, onSaveText))
         }
@@ -370,16 +314,88 @@ private fun ChatPhotoPickerSheet(
         }
         Spacer(Modifier.height(8.dp))
 
-        // 안내 — 사진을 탭하면 펜으로 표시해서 담긴다는 설명.
-        Text(
-            buildAnnotatedString {
-                append("사진을 탭하면 ")
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("그 자리에서 펜으로 표시") }
-                append("하고 담을 수 있어요. 바로 전송되지 않고 ")
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("입력칸에 담깁니다.") }
-            },
-            style = AppType.caption, color = AppTheme.colors.textHint
-        )
+        // 📷 최근 사진 — 기본 접힘. 머리줄을 누르면 펼쳐져 카메라·최근 사진이 나온다(사장님: 사진 첨부는 자주 안 함).
+        Box(Modifier.bleed(SHEET_SIDE).fillMaxWidth().height(1.dp).background(AppTheme.colors.line))
+        Spacer(Modifier.height(4.dp))
+        val can = selected.isNotEmpty()
+        Row(
+            Modifier.fillMaxWidth().clip(AppShape.md)
+                .clickable { photosExpanded = !photosExpanded }
+                .padding(vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.PhotoCamera, null, tint = AppTheme.colors.textSub, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "최근 사진 넣기", style = AppType.headline, fontWeight = FontWeight.Bold,
+                color = AppTheme.colors.text, modifier = Modifier.weight(1f)
+            )
+            // 펼친 상태에서 고른 게 있으면 [첨부 N] — 담기(전송 아님).
+            if (photosExpanded && can) {
+                Box(
+                    Modifier.clip(AppShape.pill).background(AppTheme.colors.primary)
+                        .clickable { onAttachSelected() }
+                        .padding(horizontal = 15.dp, vertical = 7.dp)
+                ) {
+                    Text("첨부 ${selected.size}", style = AppType.label, color = AppTheme.colors.textOnPrimary)
+                }
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(if (photosExpanded) "▾" else "▸", style = AppType.body, color = AppTheme.colors.textHint)
+        }
+
+        if (photosExpanded) {
+            Spacer(Modifier.height(4.dp))
+            // 🔒 34+ 부분 허용 — 「최근 사진」이 폰 전체가 아니라 허용한 사진만이라는 걸 알린다.
+            if (partial) {
+                PartialAccessBar { permLauncher.launch(PermissionHelper.galleryImagePermissions()) }
+                Spacer(Modifier.height(10.dp))
+            }
+
+            // 최근 사진 가로줄 — 맨 앞은 카메라. 시트 끝까지 닿게 좌우 여백 밖으로 뺀다.
+            val list = photos
+            LazyRow(
+                modifier = Modifier.bleed(SHEET_SIDE).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item(key = "camera") { CameraTile(onCamera) }
+                when {
+                    // 권한 없음 — '사진 허용' 타일(빈 목록처럼 안 보이게). 누르면 권한을 묻는다.
+                    !granted && !partial -> item(key = "perm") { PermTile { permLauncher.launch(PermissionHelper.galleryImagePermissions()) } }
+                    // 불러오는 중 — 자리표시 타일(없다가 툭 생기지 않게).
+                    list == null -> items(3) { Box(Modifier.size(TILE).clip(AppShape.md).background(AppTheme.colors.surfaceMuted)) }
+                    list.isEmpty() -> item(key = "empty") {
+                        Box(Modifier.height(TILE).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                if (partial) "허용한 사진이 없어요." else "사진이 없어요.",
+                                style = AppType.body, color = AppTheme.colors.textSub
+                            )
+                        }
+                    }
+                    else -> items(list, key = { it.uri.toString() }) { p ->
+                        RecentTile(
+                            photo = p,
+                            order = selected.indexOf(p.uri) + 1,
+                            onEdit = { onEdit(list.map { it.uri }, list.indexOf(p)) },
+                            onToggle = { onToggle(p.uri) }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+
+            // 안내 — 사진을 탭하면 펜으로 표시해서 담긴다는 설명.
+            Text(
+                buildAnnotatedString {
+                    append("사진을 탭하면 ")
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("그 자리에서 펜으로 표시") }
+                    append("하고 담을 수 있어요. 바로 전송되지 않고 ")
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("입력칸에 담깁니다.") }
+                },
+                style = AppType.caption, color = AppTheme.colors.textHint
+            )
+        }
     }
 }
 
