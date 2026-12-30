@@ -517,3 +517,55 @@ internal fun DepositFollowupDialog(
         tonalElevation = 0.dp,   // 흰 창에 회색이 덧칠되는 것 끄기 (2026-09-21 사장님)
     )
 }
+
+/**
+ * ④ 날짜 제안 — 날짜를 탭하면 **어떤 문자**를 넣을지 2지선다. (2026-12-30 사장님 「가」)
+ *   전엔 날짜 탭 = "○월○일 가능하실까요?"만 들어가, 예약금 부탁은 ⊕→문구넣기로 매번 또 넣어야 했다.
+ *   · [이 날짜 괜찮습니다] = 날짜 제안 문구만(기존 동작).
+ *   · [예약 + 예약금 안내] = 기존 RESERVATION(예약 문구) 흐름 재사용 — 호출부에서 예약 일정 자동 prepend.
+ */
+@Composable
+internal fun DateProposalChoiceDialog(
+    scheduledMs: Long,
+    onProposeOnly: () -> Unit,
+    onReserveDeposit: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = AppTheme.colors
+    val dateStr = DateTimeUtils.formatScheduledDate(scheduledMs)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("$dateStr — 고객에게 보낼 문자", color = c.text, style = AppType.headline, fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Column {
+                // A — 날짜 가능 안내만 (기존 제안 문구)
+                Row(
+                    Modifier.fillMaxWidth().clip(AppShape.md).border(1.dp, c.line, AppShape.md)
+                        .clickable(onClick = onProposeOnly).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("이 날짜 괜찮습니다", color = c.text, style = AppType.body, fontWeight = FontWeight.Bold)
+                        Text("날짜 가능 여부만 물어봐요", color = c.textHint, style = AppType.caption)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                // B — 예약 + 예약금 안내 (강조)
+                Row(
+                    Modifier.fillMaxWidth().clip(AppShape.md).border(1.5.dp, c.primary, AppShape.md)
+                        .clickable(onClick = onReserveDeposit).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("예약해 드리겠습니다 + 예약금 안내", color = c.primary, style = AppType.body, fontWeight = FontWeight.Bold)
+                        Text("일정 확정 위해 예약금 부탁 문구까지", color = c.textHint, style = AppType.caption)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("닫기", color = c.textSub) } },
+        containerColor = Color.White,
+        tonalElevation = 0.dp,
+    )
+}

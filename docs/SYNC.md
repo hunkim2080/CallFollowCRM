@@ -17560,3 +17560,9 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 변경: ChatPhotoPickerSheet(⊕시트 재배치·사진 접기), HomeOnHoldParts([정리] 버튼), HomeViewModel(clearHold/restoreHold — setOnHold null 재사용, 풀기와 같은 repo 원시연산), HomeScreen(배선). API/데이터 모델 무변경
 - 폰 확인: 못 봄 (내부배포 올리고 S23U 확인 대기)
 - 다음 액션: 2026-12-30 개선 11건 중 ③⑤ 완료. ④(날짜→2지선다)·⑩(현장명 토글) 진행 예정. project_improvement_backlog_dec2026
+
+## 2026-12-30 22:32 · android
+④ 날짜 제안 2지선다 — [일정 잡기]→달력 날짜 탭 시 바로 넣지 않고 "어떤 문자?"를 물음: [이 날짜 괜찮습니다](제안 문구만) / [예약+예약금 안내](기존 RESERVATION 템플릿 흐름 재사용·예약일정 자동 prepend)
+- 변경: ChatScreen(날짜 탭→proposalChoiceMs + 2지선다 블록), ChatAskCards(DateProposalChoiceDialog 신규·토큰 사용). API/데이터 모델 무변경
+- 폰 확인: 못 봄 (내부배포 올리고 S23U 확인 대기)
+- 다음 액션: 2026-12-30 개선 11건 중 ③④⑤ 완료. ⑩(현장명 토글)·기록 분석 리포트 남음

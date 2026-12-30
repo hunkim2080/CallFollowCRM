@@ -529,6 +529,8 @@ fun ChatScreen(
     //   캘린더로 날짜 선택 → 입력란에 "X월 X일 (요일) 괜찮으세요?" 자동 박힘 → 사장님 검토 후 전송.
     //   register_schedule (시공일 등록) 과 별개 — 고객 동의 후 register_schedule 로 따로 등록.
     var showProposalDatePicker by remember { mutableStateOf(false) }
+    // ④ 날짜 탭 후 "어떤 문자?" 2지선다 — 열려 있으면 그 날짜(ms). (2026-12-30 사장님)
+    var proposalChoiceMs by remember { mutableStateOf<Long?>(null) }
     // P3 — 견적서 작성기 (사장님 결정 2026-05-24): send_estimate 액션 시 템플릿 picker 대신 띄움.
     var showEstimateBuilder by remember { mutableStateOf(false) }
     // 견적 만들기 상태 — ChatScreen 보관(미리보기 닫고 와도 선택 유지). (2026-06-08 #5)
@@ -2077,21 +2079,8 @@ fun ChatScreen(
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = null)
         LaunchedEffect(datePickerState.selectedDateMillis) {
             val ts = datePickerState.selectedDateMillis ?: return@LaunchedEffect
-            val dateLabel = com.detailline.callfollowcrm.util.DateTimeUtils.formatScheduledDate(ts)
-            val proposal = "$dateLabel 시공 가능하실까요? 괜찮으시면 그날로 잡아드릴게요."
-            // 2026-05-28 사장님 보고 fix:
-            //   날짜 잘못 눌렀다가 다시 누르면 이전 제안이 그대로 남고 새 제안이 아래에 추가됨 → 두 줄 다 보임.
-            //   사장님 의도 = "잘못 누른 이전 제안은 교체". 다만 사장님이 직접 친 인사말 같은 다른 텍스트는 보존.
-            //   해결: formatScheduledDate 출력 형식과 일치하는 정규식으로 input 안의 모든 기존 proposal 제거 후 append.
-            //   - formatScheduledDate: 같은 해 = "M월 d일 (E)", 다른 해 = "yyyy년 M월 d일 (E)" → 패턴에 yyyy 옵션 포함.
-            //   - 사장님이 proposal 텍스트 직접 수정한 경우 = 정규식 안 매칭 → 그 부분 그대로 남고 새 것 append (의도 보존).
-            val proposalPattern = Regex(
-                """(\d{4}년 )?\d{1,2}월 \d{1,2}일 \([일월화수목금토]\) 시공 가능하실까요\? 괜찮으시면 그날로 잡아드릴게요\."""
-            )
-            val cleaned = input.replace(proposalPattern, "").lines()
-                .joinToString("\n") { it.trimEnd() }
-                .trimEnd('\n', ' ')
-            setInput(if (cleaned.isBlank()) proposal else "$cleaned\n$proposal")
+            // ④ 날짜를 고르면 바로 넣지 않고 "어떤 문자?"를 먼저 묻는다(2026-12-30 사장님). 넣기는 아래 2지선다에서.
+            proposalChoiceMs = ts
             showProposalDatePicker = false
         }
         val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
@@ -2153,6 +2142,33 @@ fun ChatScreen(
                 }
             }
         }
+    }
+
+    // ④ 날짜 탭 → 2지선다 (2026-12-30 사장님): [이 날짜 괜찮습니다] / [예약 + 예약금 안내].
+    proposalChoiceMs?.let { ts ->
+        com.detailline.callfollowcrm.presentation.screen.chat.DateProposalChoiceDialog(
+            scheduledMs = ts,
+            onProposeOnly = {
+                // A — 날짜 제안 문구만(기존 동작). 잘못 눌러 쌓인 이전 제안은 정규식으로 교체, 사장님이 친 글은 보존.
+                val dateLabel = com.detailline.callfollowcrm.util.DateTimeUtils.formatScheduledDate(ts)
+                val proposal = "$dateLabel 시공 가능하실까요? 괜찮으시면 그날로 잡아드릴게요."
+                val proposalPattern = Regex(
+                    """(\d{4}년 )?\d{1,2}월 \d{1,2}일 \([일월화수목금토]\) 시공 가능하실까요\? 괜찮으시면 그날로 잡아드릴게요\."""
+                )
+                val cleaned = input.replace(proposalPattern, "").lines()
+                    .joinToString("\n") { it.trimEnd() }
+                    .trimEnd('\n', ' ')
+                setInput(if (cleaned.isBlank()) proposal else "$cleaned\n$proposal")
+                proposalChoiceMs = null
+            },
+            onReserveDeposit = {
+                // B — 예약 + 예약금 안내: 기존 RESERVATION 흐름 재사용(템플릿 picker 가 "예약 일정: ○월○일" 자동 prepend).
+                depositPrefillScheduledMs = ts
+                templatePickerCategory = TemplateCategory.RESERVATION.name
+                proposalChoiceMs = null
+            },
+            onDismiss = { proposalChoiceMs = null }
+        )
     }
 
     // 시공일 등록 직후 "계약금 안내문도 만들어드릴까요?" 후속 다이얼로그 (P3).
