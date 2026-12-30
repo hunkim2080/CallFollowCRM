@@ -251,6 +251,14 @@ class AppPreferences(context: Context) {
     var scheduleShowMoney: Boolean
         get() = prefs.getBoolean("schedule_show_money", false)
         set(value) = prefs.edit().putBoolean("schedule_show_money", value).apply()
+    /**
+     * ⑩ 상담함/목록 제목을 「번호」대신 **현장명**으로 보기 토글. 상담함 맨 위 칩으로 켜고 끈다. (2026-12-30 사장님)
+     *   **이름은 늘 1순위** — 이 토글은 이름 없는 손님에게만 효과(현장명→✨요약). 셈은 `domain/customer/CustomerDisplayLabel`.
+     *   기본 켬: 번호만 뜨던 미저장 손님을 알아보게(이름은 안 가리니 퇴행 없음).
+     */
+    var customerShowSite: Boolean
+        get() = prefs.getBoolean("customer_show_site", true)
+        set(value) = prefs.edit().putBoolean("customer_show_site", value).apply()
     /** 막내 비서 현재 단계(0~9, 10레벨마다). 앱 시작 시 Mascot 변신 복원용. (2026-06-14) */
     var agentTier: Int
         get() = prefs.getInt("agent_tier", 0)

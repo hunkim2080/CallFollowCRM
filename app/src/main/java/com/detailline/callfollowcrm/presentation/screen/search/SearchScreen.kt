@@ -84,6 +84,7 @@ fun SearchScreen(
     val sites by viewModel.siteResults.collectAsState()
     val unpaid by viewModel.unpaidResults.collectAsState()
     val period by viewModel.periodResults.collectAsState()
+    val showSite = viewModel.showCustomerSite   // ⑩ 번호↔현장명 — 상담함에서 켠 토글(전역 pref)을 따른다.
     // 02 — 접은 묶음. 화면을 떠나기 전까진 기억한다. (2026-09-19 사장님)
     val folded = remember { mutableStateListOf<SearchSource>() }
     /** 10건 넘어 처음엔 접힌 묶음 중, 사장님이 펼친 것. */
@@ -222,7 +223,7 @@ fun SearchScreen(
                     Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(18.dp))) {
                         todayCallers.forEachIndexed { i, r ->
                             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(TossDivider))
-                            SearchRow(r, "") { keyboard?.hide(); onOpenChat(r.phone, r.customerId, null) }
+                            SearchRow(r, "", showSite = showSite) { keyboard?.hide(); onOpenChat(r.phone, r.customerId, null) }
                         }
                     }
                 }
@@ -320,7 +321,7 @@ fun SearchScreen(
                         Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(18.dp))) {
                             rows.forEachIndexed { idx, r ->
                                 if (idx > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(TossDivider))
-                                SearchRow(r, query) {
+                                SearchRow(r, query, showSite = showSite) {
                                     keyboard?.hide()
                                     viewModel.rememberQuery(query)
                                     // 통화·문자·메모 **내용**에서 걸린 결과면 그 말을 앵커로 — 채팅이 그 자리로 점프.
@@ -342,9 +343,11 @@ fun SearchScreen(
 
 /** 프로토 doSearch 결과 .recent-row — 아바타 + (이름 / 메시지 요약). */
 @Composable
-private fun SearchRow(r: SearchResult, query: String = "", onClick: () -> Unit) {
+private fun SearchRow(r: SearchResult, query: String = "", showSite: Boolean = false, onClick: () -> Unit) {
     val hasName = r.name?.isNotBlank() == true
-    val title = r.name?.takeIf { it.isNotBlank() } ?: PhoneNumberFormatter.format(r.phone)
+    // ⑩ 제목 = 이름 → (토글 켬) 현장명 → 번호. 주소는 아래 부제로 그대로 둔다. 셈은 공용 한 곳(§12).
+    val title = com.detailline.callfollowcrm.domain.customer.CustomerDisplayLabel
+        .baseLabel(r.name, r.address, null, showSite) ?: PhoneNumberFormatter.format(r.phone)
     // 색표·글자는 공용 한 곳(AvatarTints.PALETTE · AvatarInitial) — 2026-10-17 일곱 벌을 합침.
     val tint = com.detailline.callfollowcrm.presentation.component.AvatarTints.at(r.customerId ?: r.phone.hashCode().toLong())
     Row(

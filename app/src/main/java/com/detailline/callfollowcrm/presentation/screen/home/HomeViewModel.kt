@@ -1708,6 +1708,19 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /** ⑩ 상담함 제목 「번호↔현장명」 토글 — prefs 동기화. 셈은 [buildHomeDisplayLabels]·`CustomerDisplayLabel`. (2026-12-30) */
+    private val _showCustomerSite = MutableStateFlow(container.preferences.customerShowSite)
+    val showCustomerSite: StateFlow<Boolean> = _showCustomerSite.asStateFlow()
+    fun toggleCustomerSite() {
+        _showCustomerSite.value = !_showCustomerSite.value
+        container.preferences.customerShowSite = _showCustomerSite.value
+    }
+    /** 번호뒷자리 → 표시 제목(이름→현장명→✨요약→번호, 겹치면 뒷자리). 겹침은 목록 전체에서 판정. */
+    val displayLabelsByPhoneSuffix: StateFlow<Map<String, String>> =
+        combine(timeline, cardSummariesByPhoneSuffix, _showCustomerSite) { dayGroups, summaries, showSite ->
+            buildHomeDisplayLabels(dayGroups.flatMap { it.items }, summaries, showSite, ::phoneSuffix)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     /** 통화요약을 상담함 한 줄로 — 제목 우선, 없으면 요약 본문 첫 줄(불릿 기호 제거). */
     private fun callSummaryOneLine(e: com.detailline.callfollowcrm.data.local.entity.CallSummaryEntity): String? {
         e.title?.takeIf { it.isNotBlank() }?.let { return it.trim() }

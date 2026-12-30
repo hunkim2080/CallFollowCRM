@@ -17566,3 +17566,9 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 변경: ChatScreen(날짜 탭→proposalChoiceMs + 2지선다 블록), ChatAskCards(DateProposalChoiceDialog 신규·토큰 사용). API/데이터 모델 무변경
 - 폰 확인: 못 봄 (내부배포 올리고 S23U 확인 대기)
 - 다음 액션: 2026-12-30 개선 11건 중 ③④⑤ 완료. ⑩(현장명 토글)·기록 분석 리포트 남음
+
+## 2026-12-30 23:47 · android
+⑩ 손님 목록 제목을 번호 대신 이름→현장명→✨요약→번호 (상담함 맨 위 「현장명 보기」 토글, 겹치면 번호 뒷자리)
+- 변경: 새 공용 domain/customer/CustomerDisplayLabel.kt (단위시험 12개). 상담함(홈 RecentRow·미수 OweRow·토글 칩)·검색 제목에 적용. 일정·통화는 주소가 이미 보여 제목 그대로(사장님 결정 2026-12-30). AppPreferences.customerShowSite(기본 켬). §12 표 한 줄 추가. 서버 영향 없음.
+- 폰 확인: 못 봄 (내부배포 뜨면 사장님 확인 예정)
+- 다음 액션: 없음

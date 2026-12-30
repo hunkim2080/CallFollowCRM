@@ -302,6 +302,9 @@ fun HomeScreen(
     }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val aiCardSummaries by viewModel.cardSummariesByPhoneSuffix.collectAsState()
+    // ⑩ 번호뒷자리 → 표시 제목(이름→현장명→✨요약→번호, 겹치면 뒷자리). 토글은 상담함 맨 위 칩.
+    val displayLabels by viewModel.displayLabelsByPhoneSuffix.collectAsState()
+    val showCustomerSite by viewModel.showCustomerSite.collectAsState()
     // 카톡식 읽음 추적 (2026-06-08) — "최근 대화" 파란 점 계산. 채팅 열면 갱신 → 점 사라짐.
     val readStates by viewModel.readStates.collectAsState()
     val categoriesById by viewModel.categories.collectAsState()
@@ -746,7 +749,9 @@ fun HomeScreen(
                     },
                     counts = inboxChipCounts,
                     generalBadge = generalUnread,
-                    hasMember = chipHasMember
+                    hasMember = chipHasMember,
+                    showSite = showCustomerSite,
+                    onToggleSite = { viewModel.toggleCustomerSite() }
                 )
             }
             // 📦 칩이 처음 생겼을 때 그 밑에 딱 한 번 안내. (2026-10-08 사장님)
@@ -1506,6 +1511,7 @@ fun HomeScreen(
                                     lastBody = item?.lastBody?.takeIf { it.isNotBlank() }
                                         ?.let { (if (item.lastSent == true) "나: " else "") + it },
                                     summary = aiCardSummaries[sfx],
+                                    titleOverride = displayLabels[sfx],
                                     onClick = { onOpenChat(due.phone, due.customerId) },
                                     onLongClick = {
                                         viewModel.markBalanceReceived(due.customerId, due.jobId)
@@ -1588,6 +1594,7 @@ fun HomeScreen(
                                         index = j,
                                         unread = unread,
                                         aiSummary = aiCardSummaries[suffix],
+                                        titleOverride = displayLabels[suffix],
                                         avatarStatus = inboxAvatarStatus(
                                             unanswered = suffix in inboxUnansweredKeys,
                                             lastActivityMs = custMsgMs, nowMs = inboxNowMs, unread = unread,
@@ -1706,6 +1713,7 @@ fun HomeScreen(
                                                             index = index,
                                                             unread = unread,
                                                             aiSummary = aiCardSummaries[suffix],
+                                                            titleOverride = displayLabels[suffix],
                                                             avatarStatus = inboxAvatarStatus(
                                                                 unanswered = suffix in inboxUnansweredKeys,
                                                                 lastActivityMs = custMsgMs, nowMs = inboxNowMs, unread = unread,
@@ -2608,7 +2616,10 @@ private fun InboxChips(
     generalBadge: Int,
     /** 📦 **지금 손님이 있는** 칩 키(inboxChipMembers) — 이 안의 것만 보여준다. **안내(배너)와 같은 조건**이라
      *   「안내 떴는데 칩이 없다」가 안 생긴다. 숫자(counts)는 답 안 한 것만이라 다 답하면 0(흐리게)이지만 칩은 유지. (2026-10-20 사장님) */
-    hasMember: Set<String>
+    hasMember: Set<String>,
+    /** ⑩ 번호↔현장명 보기 토글 상태·전환. 맨 앞 칩. (2026-12-30 사장님) */
+    showSite: Boolean,
+    onToggleSite: () -> Unit
 ) {
     // 시공 대기 = **예약은 잡혔고 아직 안 끝난** 손님. (2026-09-20 사장님)
     //   예약일이 지났는데 완료 표시가 없는 건도 여기 담긴다 — 안 그러면 어디에도 안 떠서 잊어버린다.
@@ -2645,6 +2656,12 @@ private fun InboxChips(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // ⑩ 맨 앞 — 번호↔현장명 보기 토글. 켜면(파랑) 제목이 현장명/✨요약, 끄면 번호. 이름은 늘 그대로.
+        //   필터 칩과 성격이 달라 바로 뒤에 얇은 금으로 가른다.
+        item { ChipPill("현장명 보기", null, on = showSite) { onToggleSite() } }
+        item {
+            Box(Modifier.padding(horizontal = 3.dp).width(1.dp).height(18.dp).background(TossDivider))
+        }
         item { ChipPill("전체", null, selected == "all") { onSelect("all") } }
         // 📥 답장 안 함 — 내가 아직 답 안 한 손님만(상담만, 스팸·광고 안 들어옴). 전체 바로 옆 = 제일 중요한 할 일.
         //   **다 챙겨 0이면 이 칩도 숨긴다** — 다른 칩과 같은 규칙(비면 숨김). 단 지금 보고 있으면 유지. (2026-10-17 사장님 "답장 안 한 고객 없는데 왜?")
@@ -3122,9 +3139,13 @@ private fun OweRow(
     /** 마지막으로 오간 문자. 상담함의 다른 줄과 **같은 자리, 같은 글씨**. */
     lastBody: String?,
     summary: String?,
+    /** ⑩ 제목 덮어쓰기 — 공용 라벨(이름→현장명→✨요약→번호, 겹치면 뒷자리). null 이면 due.name. */
+    titleOverride: String? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
+    // ⑩ 다른 상담함 줄과 같은 제목 규칙. 아바타 글자는 due.name 그대로.
+    val title = titleOverride?.takeIf { it.isNotBlank() } ?: due.name
     Row(
         Modifier.fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -3137,8 +3158,8 @@ private fun OweRow(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    // 제목 = 이름(>현장>번호). 현장은 아래 부제로. (2026-10-23 사장님)
-                    due.name, fontSize = 14.sp,
+                    // 제목 = 이름(>현장>번호). 현장은 아래 부제로. (2026-10-23 사장님) ⑩ 공용 라벨 적용.
+                    title, fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold, color = TossTextPrimary,
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -3216,6 +3237,8 @@ private fun RecentRow(
     index: Int,
     unread: Boolean,
     aiSummary: String?,
+    /** ⑩ 제목 덮어쓰기 — 공용 라벨(이름→현장명→✨요약→번호, 겹치면 뒷자리). null 이면 기존(이름→번호). */
+    titleOverride: String? = null,
     /** 아이콘 상태 불 — [inboxAvatarStatus] 로 계산해 넘긴다. 기본 NONE(옛 한 색). (2026-10-15 사장님) */
     avatarStatus: com.detailline.callfollowcrm.presentation.screen.home.InboxAvatarStatus =
         com.detailline.callfollowcrm.presentation.screen.home.InboxAvatarStatus.NONE,
@@ -3228,7 +3251,8 @@ private fun RecentRow(
     onLongClick: (() -> Unit)? = null
 ) {
     val name = item.customer?.name?.takeIf { it.isNotBlank() } ?: item.contactName
-    val title = name ?: PhoneNumberFormatter.format(item.record.phoneNumber)
+    // ⑩ 공용 라벨이 있으면 제목으로(이름→현장명→✨요약→번호, 겹치면 뒷자리). 없으면 기존(이름→번호). 아바타 글자는 name 그대로.
+    val title = titleOverride?.takeIf { it.isNotBlank() } ?: name ?: PhoneNumberFormatter.format(item.record.phoneNumber)
     // A안 (2026-08-04 사장님): "최근 무슨 말 했는지"가 먼저 보이게 — 마지막 실제 문자를 주(위)로,
     //   ✨AI 요약은 보조(아래 회색)로. 문자 없이 통화만이면 요약을 주로.
     //   (이전엔 읽은 줄에서 요약이 최근 문자를 덮어써 "최근에 뭐라 했는지" 안 보인다는 신고. 2026-08-04)

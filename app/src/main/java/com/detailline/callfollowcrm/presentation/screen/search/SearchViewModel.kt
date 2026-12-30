@@ -32,6 +32,9 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
     val queryState: StateFlow<String> = query
     fun setQuery(q: String) { query.value = q }
 
+    /** ⑩ 「현장명 보기」 토글(상담함에서 켬) — 검색 결과 제목도 같은 규칙. 전역 pref 를 읽어 따른다. (2026-12-30) */
+    val showCustomerSite: Boolean get() = container.preferences.customerShowSite
+
     // ── 03 최근 검색 — 검색창이 매번 백지이던 것. (2026-09-19 사장님) ──
     private val _recent = MutableStateFlow(container.preferences.recentSearches)
     val recent: StateFlow<List<String>> = _recent
