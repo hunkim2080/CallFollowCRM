@@ -22,6 +22,10 @@ class CachedMessageRepository(private val dao: CachedMessageDao) {
     suspend fun load(suffix: String, limit: Int = 500): List<SmsRepository.SmsMessage> =
         dao.queryBySuffix(suffix, limit).map { it.toSmsMessage() }
 
+    /** ⑦ 최근 '받은' 문자(캐시된 것) — 손님이 말한 날짜 뽑기용. (2026-12-31) */
+    suspend fun recentInbound(sinceMs: Long, limit: Int = 300): List<CachedMessageEntity> =
+        dao.recentInbound(sinceMs, limit)
+
     suspend fun loadMmsOnly(suffix: String, limit: Int = 500): List<SmsRepository.SmsMessage> =
         dao.queryBySuffixAndType(suffix, isMms = true, limit = limit).map { it.toSmsMessage() }
 

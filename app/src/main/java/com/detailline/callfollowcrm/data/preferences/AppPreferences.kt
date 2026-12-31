@@ -259,6 +259,17 @@ class AppPreferences(context: Context) {
     var customerShowSite: Boolean
         get() = prefs.getBoolean("customer_show_site", true)
         set(value) = prefs.edit().putBoolean("customer_show_site", value).apply()
+    /**
+     * ⑦ 「오늘 챙길거리」 — 손님이 말한 날 **며칠 전부터** 홈에 띄울지(기본 5일). 카드에서 바꾼다. (2026-12-31 사장님)
+     *   셈은 `domain/care/CareReminders`·날짜 뽑기는 `domain/care/MentionedDate`(지어내기 0).
+     */
+    var careDaysBefore: Int
+        get() = prefs.getInt("care_days_before", 5)
+        set(value) = prefs.edit().putInt("care_days_before", value.coerceIn(0, 14)).apply()
+    /** ⑦ 「나중에」로 접은 챙길거리 key 모음(care:번호:날짜). */
+    var careDismissed: Set<String>
+        get() = prefs.getStringSet("care_dismissed", emptySet()) ?: emptySet()
+        set(value) = prefs.edit().putStringSet("care_dismissed", value).apply()
     /** 막내 비서 현재 단계(0~9, 10레벨마다). 앱 시작 시 Mascot 변신 복원용. (2026-06-14) */
     var agentTier: Int
         get() = prefs.getInt("agent_tier", 0)

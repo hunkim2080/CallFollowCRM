@@ -294,6 +294,17 @@ internal fun relativeDayWord(epoch: Long, now: Long = System.currentTimeMillis()
     }
 }
 
+/** 최근 활동 시각 말 — 오늘/어제/N일 전/짧은 날짜. (HomeScreen 에서 옮김, §12-F) */
+internal fun recentTimeLabel(ms: Long): String {
+    val today = DateTimeUtils.startOfDay(System.currentTimeMillis())
+    return when (val days = ((today - DateTimeUtils.startOfDay(ms)) / DateTimeUtils.DAY_MS).toInt()) {
+        0 -> "오늘"
+        1 -> "어제"
+        in 2..6 -> "${days}일 전"
+        else -> DateTimeUtils.formatMonthDay(ms)
+    }
+}
+
 internal fun callTypeLabel(raw: String): String = when (raw) {
     "INCOMING" -> "수신"
     "OUTGOING" -> "발신"

@@ -1150,6 +1150,11 @@ fun HomeScreen(
                     )
                 }
 
+                // ⑦ 오늘 챙길거리 — 비어 있으면 스스로 숨김(HomeCareSection). (2026-12-31 사장님)
+                item(key = "care-reminders") {
+                    HomeCareSection(viewModel, snackbarHostState, scope) { p, c -> onOpenChat(p, c) }
+                }
+
                 // 내가 수락한 협업 현장(내일 이후) — 오늘 것은 이미 위 히어로에 표시됨. (2026-06-14 사장님)
                 val todayDayStart = DateTimeUtils.startOfDay(System.currentTimeMillis())
                 // 띠에 이미 올라간 협업은 카드에서 뺀다 — 같은 말을 두 번 하면 어수선하다. (2026-09-21)
@@ -3367,15 +3372,7 @@ private data class RecentTag(val text: String, val fg: Color, val bg: Color)
 
 
 /** 프로토 recent 시각 — 오늘/어제/N일 전/M/D (절대시각 X). */
-private fun recentTimeLabel(ms: Long): String {
-    val today = DateTimeUtils.startOfDay(System.currentTimeMillis())
-    return when (val days = ((today - DateTimeUtils.startOfDay(ms)) / DateTimeUtils.DAY_MS).toInt()) {
-        0 -> "오늘"
-        1 -> "어제"
-        in 2..6 -> "${days}일 전"
-        else -> DateTimeUtils.formatMonthDay(ms)
-    }
-}
+// recentTimeLabel 은 HomeScreenHelpers.kt 로 옮김(§12-F — HomeScreen 안 키우려). (2026-12-31)
 
 
 // ============================================================

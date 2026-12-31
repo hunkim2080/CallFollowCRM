@@ -17578,3 +17578,9 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 변경: 자동발송 판정에 "이 번호에 AUTO_SENT 있나(평생 1회)" 추가(MessageHistoryDao.countAutoSentForPhone · repo.hasAutoGreeted). CallStateReceiver 부재중 3갈래(쿨다운→조용 / 이미안내→알림만 / 처음→자동). 새 알림 service/GreetedRepeatNotifier(size_guard로 NotificationHelper서 분리·채널/색/id internal 재사용). [문자 보내기]=단골 문구 prefill(EXTRA_PREFILL_BODY), [안 보냄]=AutoReplyCancelReceiver.ACTION_DISMISS. 설정 안내문 갱신. 서버 영향 없음.
 - 폰 확인: 못 봄 (부재중 재통화 재현 필요 — 내부배포 후)
 - 다음 액션: 없음 (⑦ 이어서)
+
+## 2027-01-01 · android
+⑦ AI 자동 챙기기 = 홈 「오늘 챙길거리」 카드 — 통화요약·받은 문자에서 손님이 또렷이 말한 날짜만 뽑아 그 며칠 전부터 제안(자동발송 X)
+- 변경: 새 순수 공용 domain/care/MentionedDate.kt(또렷한 M월D일·의도낱말 있는 D일만·기간/과거/상대표현 버림=지어내기 0, 시험 13) + domain/care/CareReminders.kt(창=오늘~오늘+N일·중복 통화우선·접기, 시험 6). HomeCareFlow.careItemsFlow(통화요약 observeAll + CachedMessageDao.recentInbound[sent=0 SMS] 신규 쿼리). 카드 HomeCareCard.HomeCareSection(기존 InboxAlert 재사용·탭=대화·길게=나중에·「N일 전부터▾」). AppPreferences.careDaysBefore(기본5)·careDismissed. size_guard로 HomeScreen→HomeScreenHelpers 로 recentTimeLabel 이동. 서버 영향 없음.
+- 폰 확인: 못 봄 (내부배포 후 S23U — 날짜 말한 통화/문자 있는 손님이 떠야 재현)
+- 다음 액션: 없음. 2026-12-30 개선 11건 중 ③④⑤⑥⑦⑨⑩ 완료. 남음 ①차단 ②AI견적 ⑧🎤리라이팅 ⑪잠금화면알림 (모두 §0 프로토 먼저)

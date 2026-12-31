@@ -14,6 +14,10 @@ interface CachedMessageDao {
     @Query("SELECT * FROM cached_messages WHERE phoneSuffix = :suffix AND isMms = :isMms ORDER BY dateMs DESC LIMIT :limit")
     suspend fun queryBySuffixAndType(suffix: String, isMms: Boolean, limit: Int = 500): List<CachedMessageEntity>
 
+    /** ⑦ 최근 '받은' 문자(inbound=sent 0, SMS만) — 손님이 말한 날짜 뽑기용. (2026-12-31 사장님) */
+    @Query("SELECT * FROM cached_messages WHERE sent = 0 AND isMms = 0 AND dateMs >= :sinceMs ORDER BY dateMs DESC LIMIT :limit")
+    suspend fun recentInbound(sinceMs: Long, limit: Int = 300): List<CachedMessageEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(messages: List<CachedMessageEntity>)
 

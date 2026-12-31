@@ -101,6 +101,17 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     private val customers = container.customerRepository.observeAll()
 
+    // ⑦ 오늘 챙길거리 (로직=HomeCareFlow/CareReminders)
+    private val _careDaysBefore = MutableStateFlow(container.preferences.careDaysBefore)
+    val careDaysBefore: StateFlow<Int> = _careDaysBefore.asStateFlow()
+    private val _careDismissed = MutableStateFlow(container.preferences.careDismissed)
+    val careItems: StateFlow<List<com.detailline.callfollowcrm.domain.care.CareItem>> =
+        careItemsFlow(container, viewModelScope, _todayTick, _careDaysBefore, _careDismissed)
+    fun setCareDaysBefore(days: Int) { _careDaysBefore.value = days.coerceIn(0, 14).also { container.preferences.careDaysBefore = it } }
+    private fun setCareDismissed(s: Set<String>) { container.preferences.careDismissed = s; _careDismissed.value = s }
+    fun dismissCare(key: String) = setCareDismissed(container.preferences.careDismissed + key)
+    fun restoreCare(key: String) = setCareDismissed(container.preferences.careDismissed - key)
+
     /**
      * SMS 만 주고받은 연락처도 HomeScreen 카드로 표시 (2026-05-24 사장님 요청).
      * 통화 기록 없는 SMS-only 번호도 갤럭시 메시지처럼 다 보여야 함.
