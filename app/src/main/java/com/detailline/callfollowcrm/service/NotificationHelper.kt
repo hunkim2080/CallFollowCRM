@@ -30,7 +30,7 @@ object NotificationHelper {
      *   (2026-07-11 조용히 → 2026-10-08 사장님 "고객 아닌 건 기본 소리로". 새 id 라 첫 생성부터 기본 소리 적용.) */
     private const val CHANNEL_GENERAL_SMS = "general_sms_ding"
     /** 통화 후 문자 보내기 — 새 번호 통화 끝나면 "문자 보낼까요?" + 템플릿 선택. (2026-07-12 사장님) */
-    private const val CHANNEL_POSTCALL = "postcall_picker"
+    internal const val CHANNEL_POSTCALL = "postcall_picker"
     /** 고객이 시공접수서를 작성·제출했을 때 알림. */
     private const val CHANNEL_INTAKE = "intake_submitted_2"
     /** 시간 기반 리마인더(시공 D-1·잔금 미수·마감 브리핑). */
@@ -148,7 +148,7 @@ object NotificationHelper {
     // 알림 배너 배경 — 파스텔 블루 (Material Blue 100).
     // setColorized(true) 와 함께 쓰면 OneUI 등 일부 시스템이 배너 전체 배경으로 사용.
     // 시스템이 colorized 를 무시해도 setColor 는 항상 small-icon 틴트 + 앱명 accent 로 동작.
-    private val NOTIFICATION_BG_COLOR = 0xFFBBDEFB.toInt()
+    internal val NOTIFICATION_BG_COLOR = 0xFFBBDEFB.toInt()
     /** callRecordId 없을 때만 쓰는 fallback. 정상 흐름은 항상 callRecordId 기반 unique ID. */
     internal const val FALLBACK_NOTIFICATION_ID = FAM_SINGLE * ID_BAND + 6
 
@@ -354,7 +354,7 @@ object NotificationHelper {
     }
 
     /** 넘어온 channelId 가 소리 슬롯의 base 면 → 현재 버전 채널로 치환. 아니면 그대로(비-슬롯 채널). */
-    private fun resolveChannel(context: Context, channelId: String): String {
+    internal fun resolveChannel(context: Context, channelId: String): String {
         // 방해금지 시간대면 소리·진동 없는 야간 채널로 몰아준다(알림은 그대로 오되 조용히). (2026-08-04 사장님)
         if (isQuietNow(context)) { ensureNightQuietChannel(context); return CHANNEL_NIGHT_QUIET }
         val slotKey = SLOT_CHANNEL.entries.firstOrNull { it.value == channelId }?.key ?: return channelId

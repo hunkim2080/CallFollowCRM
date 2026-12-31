@@ -19,6 +19,9 @@ class MessageHistoryRepository(private val dao: MessageHistoryDao) {
     /** 이 번호로 실제 문자가 나간 마지막 시각(ms). 없으면 null. 부재중 자동발송 쿨다운 판정용(ⓑ). */
     suspend fun lastSentAtForPhone(phone: String): Long? = dao.lastSentAtForPhone(phone)
 
+    /** ⑥ 이 번호에 자동 안내(명함)가 한 번이라도 나갔나 — 평생 1회. 두 번째 통화부턴 자동 안 보내고 알림만. (2026-12-31 사장님) */
+    suspend fun hasAutoGreeted(phone: String): Boolean = dao.countAutoSentForPhone(phone) > 0
+
     /**
      * 📮 **「보냈다」를 「못 보냈다」로 되돌린다.** (2026-09-28)
      *   통신사가 뒤늦게 실패를 알려왔을 때 [SmsSentReceiver] 가 부른다. 두 가지가 같이 풀린다:

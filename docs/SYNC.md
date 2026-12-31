@@ -17572,3 +17572,9 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 변경: 새 공용 domain/customer/CustomerDisplayLabel.kt (단위시험 12개). 상담함(홈 RecentRow·미수 OweRow·토글 칩)·검색 제목에 적용. 일정·통화는 주소가 이미 보여 제목 그대로(사장님 결정 2026-12-30). AppPreferences.customerShowSite(기본 켬). §12 표 한 줄 추가. 서버 영향 없음.
 - 폰 확인: 못 봄 (내부배포 뜨면 사장님 확인 예정)
 - 다음 액션: 없음
+
+## 2026-12-31 19:47 · android
+⑥ 안내 문자 = 첫 통화만 — 이미 자동 안내(명함) 나간 번호가 또 부재중이면 자동발송 않고 "직접 보낼래요?" 알림만
+- 변경: 자동발송 판정에 "이 번호에 AUTO_SENT 있나(평생 1회)" 추가(MessageHistoryDao.countAutoSentForPhone · repo.hasAutoGreeted). CallStateReceiver 부재중 3갈래(쿨다운→조용 / 이미안내→알림만 / 처음→자동). 새 알림 service/GreetedRepeatNotifier(size_guard로 NotificationHelper서 분리·채널/색/id internal 재사용). [문자 보내기]=단골 문구 prefill(EXTRA_PREFILL_BODY), [안 보냄]=AutoReplyCancelReceiver.ACTION_DISMISS. 설정 안내문 갱신. 서버 영향 없음.
+- 폰 확인: 못 봄 (부재중 재통화 재현 필요 — 내부배포 후)
+- 다음 액션: 없음 (⑦ 이어서)

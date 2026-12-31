@@ -51,6 +51,15 @@ interface MessageHistoryDao {
     suspend fun lastSentAtForPhone(phone: String): Long?
 
     /**
+     * ⑥ 이 번호에 **자동 안내(명함)가 한 번이라도 나간 적 있나** (2026-12-31 사장님).
+     *   AUTO_SENT 만 — 실제로 안내가 고객에게 간 것. 실패(AUTO_FAILED)·취소(AUTO_CANCELLED)는 안 셈
+     *   (고객이 못 받았으니 다음 통화에 자동 안내를 다시 보낸다 — 쿨다운 리셋과 같은 철학).
+     *   매칭은 lastSentAtForPhone 과 같은 방식(phoneNumber 열 그대로) — 둘이 같이 움직여야 한다.
+     */
+    @Query("SELECT COUNT(*) FROM message_histories WHERE phoneNumber = :phone AND status = 'AUTO_SENT'")
+    suspend fun countAutoSentForPhone(phone: String): Int
+
+    /**
      * 📮 **바로 그 문자**의 「보냄」 기록 — 통신사가 실패를 알려왔을 때 되돌리려고 찾는다. (2026-09-28)
      *   번호만으로 찾으면 **몇 분 전에 보낸 다른 문자**를 잡는다(테스트폰에서 실제로 그랬다).
      *   그래서 ① 본문이 같고 ② 그 발송 시각 뒤에 적힌 것만 본다.

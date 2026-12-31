@@ -1176,7 +1176,7 @@ private fun AutoSmsSection(
             Spacer(Modifier.height(10.dp))
             AutoDotLabel(TossSuccess, "다시 연락한 고객 (단골·기존)")
             AutoTextArea(missedReturn) { missedReturn = it; prefs.autoMissedReturnText = it }
-            AutoNote("전화를 못 받으면 자동으로 나가요. 보내기 전 10초 안에 취소할 수 있어요.\n같은 번호엔 하루 한 번만 — 하루 안에 이미 문자가 오갔으면 건너뛰어요.")
+            AutoNote("전화를 못 받으면 자동으로 나가요. 보내기 전 10초 안에 취소할 수 있어요.\n안내는 번호마다 처음 한 번만 — 이미 안내한 번호가 또 전화하면 자동으로 안 보내고 “직접 보낼까요?” 알림만 띄워요.")
         }
 
         // ② 시공 하루 전 안내 (D-1)

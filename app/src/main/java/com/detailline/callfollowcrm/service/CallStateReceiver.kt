@@ -153,32 +153,30 @@ class CallStateReceiver : BroadcastReceiver() {
                             (recent?.duration ?: 0L) >= 5L
                         Log.i("PostCall", "call end phone=${LogRedact.phone(phone)} type=${recent?.type} dur=${recent?.duration} answered=$answered")
                         if (!answered) {
-                            val callCount = app.container.callRecordRepository.countByPhone(phone!!)
                             val isMissedType = recent?.type == CallType.MISSED
-                            val useAutoPath = if (isMissedType) {
-                                val lastSent = app.container.messageHistoryRepository.lastSentAtForPhone(phone)
+                            if (isMissedType) {
+                                val lastSent = app.container.messageHistoryRepository.lastSentAtForPhone(phone!!)
                                 val withinCooldown = lastSent != null &&
                                     (System.currentTimeMillis() - lastSent) < AUTO_REPLY_COOLDOWN_MS
-                                !withinCooldown
+                                // ⑥ 이 번호에 자동 안내(명함)가 이미 나간 적 있나 — 평생 1회. (2026-12-31 사장님)
+                                //   있으면 같은 안내를 또 보내지 않고 "직접 보낼래요?" 알림만.
+                                val greetedBefore = app.container.messageHistoryRepository.hasAutoGreeted(phone)
+                                when {
+                                    // 최근 24h 왕래 중 — 조용한 후속 알림 (기존 ⓑ).
+                                    withinCooldown -> dispatchRepeatCallUi(context, app, newRecordId, phone, recent!!.type)
+                                    // 안내 이미 보낸 번호가 또 전화 — 자동발송 없이 "직접 보낼래요?" 알림만 (⑥).
+                                    greetedBefore -> dispatchGreetedRepeatUi(context, app, newRecordId, phone, recent!!.type)
+                                    // 처음 — 자동 안내 (기존).
+                                    else -> dispatchFirstCallUi(context, app, newRecordId, phone, recent!!.type)
+                                }
                             } else {
-                                callCount == 1
-                            }
-                            if (useAutoPath) {
-                                dispatchFirstCallUi(
-                                    context = context,
-                                    app = app,
-                                    newRecordId = newRecordId,
-                                    phoneNumber = phone,
-                                    callType = recent!!.type
-                                )
-                            } else {
-                                dispatchRepeatCallUi(
-                                    context = context,
-                                    app = app,
-                                    newRecordId = newRecordId,
-                                    phoneNumber = phone,
-                                    callType = recent!!.type
-                                )
+                                // 수신(미응답) — 기존대로 첫 통화만 자동, 반복은 조용히.
+                                val callCount = app.container.callRecordRepository.countByPhone(phone!!)
+                                if (callCount == 1) {
+                                    dispatchFirstCallUi(context, app, newRecordId, phone, recent!!.type)
+                                } else {
+                                    dispatchRepeatCallUi(context, app, newRecordId, phone, recent!!.type)
+                                }
                             }
                         } else {
                             // 답한 통화(수신 응답·발신 5초+) — 통화 후 문자 보내기 피커. (2026-07-12 사장님)
@@ -321,6 +319,33 @@ class CallStateReceiver : BroadcastReceiver() {
             phoneNumber = phoneNumber,
             isMissed = isMissed,
             customerId = customer?.id
+        )
+    }
+
+    /**
+     * ⑥ 이미 자동 안내(명함)가 나간 번호가 또 부재중 — 자동발송 않고 "직접 보낼래요?" 알림만. (2026-12-31 사장님)
+     *   첫 통화엔 지금처럼 자동 안내가 나가고, 같은 번호가 또 전화하면 같은 명함을 또 보내지 않는다.
+     *   일정이 이미 잡힌 번호는 상황 종료로 보고 알림 X (기존 repeat 정책과 같은 결).
+     *   [문자 보내기]엔 "단골 손님" 자동문구를 미리 채워 연다(없으면 빈 채팅).
+     */
+    private suspend fun dispatchGreetedRepeatUi(
+        context: Context,
+        app: CallFollowCrmApplication,
+        newRecordId: Long,
+        phoneNumber: String,
+        callType: CallType
+    ) {
+        if (callType != CallType.MISSED) return
+        val customer = app.container.customerRepository.findByPhone(phoneNumber)
+        val scheduled = (customer?.scheduledWorkDate ?: 0L) > 0L
+        if (scheduled) return  // 일정 잡힘 — 상황 종료, 알림 X
+        GreetedRepeatNotifier.show(
+            context = context,
+            callRecordId = newRecordId,
+            phoneNumber = phoneNumber,
+            customerId = customer?.id,
+            displayName = customer?.name?.takeIf { it.isNotBlank() },
+            prefillBody = app.container.preferences.autoMissedReturnText
         )
     }
 
