@@ -68,4 +68,19 @@ object CustomerDisplayLabel {
             r.id to label
         }
     }
+
+    // 겹칠 때 붙는 뒷자리( [tail] = "…1234")만 떼어내는 꼬리표.
+    private val TAIL_SUFFIX = Regex("""\s*…\d+$""")
+
+    /**
+     * ⑩ 제목이 이미 ✨요약으로 채워졌으면(이름·현장명이 없어 요약이 제목이 된 손님), **같은 요약을
+     *   미리보기 줄에 또 그리지 않도록** null 을 돌려준다. (상담함 줄·미수금 줄이 제목=부제로 같은 글을
+     *   두 번 찍던 것 — 2027-01-01 사장님 신고.)
+     *   겹칠 때 붙는 뒷자리( [tail] = "…1234")는 떼고 비교한다. 제목이 요약이 아니면 요약 그대로.
+     */
+    fun summaryForSubtitle(summary: String?, title: String): String? {
+        val s = summary?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val core = title.replace(TAIL_SUFFIX, "").trim()
+        return if (s == core) null else summary
+    }
 }

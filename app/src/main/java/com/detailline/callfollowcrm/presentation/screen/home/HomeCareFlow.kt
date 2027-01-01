@@ -41,7 +41,9 @@ fun careItemsFlow(
     CareReminders.build(buildCareSources(summaries, inbound, customers, since), dism, days, now)
 }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-/** 통화요약 + 받은 문자를 CareSource 로. 이름은 저장 고객에서 찾아 붙인다(없으면 null → 카드가 번호로). */
+/** 통화요약 + 받은 문자를 CareSource 로. 이름은 저장 고객에서 찾아 붙인다(없으면 null → 카드가 번호로).
+ *   ⓐ 광고·인증·서비스번호 문자는 뺀다([CareReminders.isCareworthySms]).
+ *   ⓑ **시공 끝난(isWorkDone)·보류(isOnHold) 손님은 뺀다** — 끝난 현장이 다시 뜨던 것(14개 버그). (2027-01-01 사장님) */
 private fun buildCareSources(
     summaries: List<CallSummaryEntity>,
     inbound: List<CachedMessageEntity>,
@@ -50,31 +52,48 @@ private fun buildCareSources(
 ): List<CareSource> {
     val nameById = customers.associate { it.id to it.name }
     val nameBySuffix = HashMap<String, String?>()
+    val savedSuffixes = HashSet<String>()
+    // ⓑ 끝났거나 보류인 손님 — id·번호뒷자리로 제외 집합.
+    val skipIds = HashSet<Long>()
+    val skipSuffixes = HashSet<String>()
     for (c in customers) {
         val key = PhoneKey.of(c.phoneNumber)
-        if (key.isNotBlank() && nameBySuffix[key].isNullOrBlank()) nameBySuffix[key] = c.name
+        if (key.isNotBlank()) {
+            savedSuffixes += key
+            if (nameBySuffix[key].isNullOrBlank()) nameBySuffix[key] = c.name
+        }
+        if (c.isWorkDone || c.isOnHold) {
+            skipIds += c.id
+            if (key.isNotBlank()) skipSuffixes += key
+        }
     }
 
     val callSources = summaries
         .filter { (it.recordedAt ?: it.createdAt) >= sinceMs }
-        .map { s ->
+        .mapNotNull { s ->
             val phone = s.phoneNumber ?: ""
+            val sfx = PhoneKey.of(phone)
+            if (s.customerId in skipIds || (sfx.isNotBlank() && sfx in skipSuffixes)) return@mapNotNull null   // ⓑ 끝난/보류 제외
             CareSource(
                 customerId = s.customerId,
                 phone = phone,
-                name = s.customerId?.let { nameById[it] } ?: nameBySuffix[PhoneKey.of(phone)],
+                name = s.customerId?.let { nameById[it] } ?: nameBySuffix[sfx],
                 text = listOfNotNull(s.schedule, s.summaryText).joinToString("  ").ifBlank { s.rawText ?: "" },
                 sourceMs = s.recordedAt ?: s.createdAt,
                 kind = CareKind.CALL
             )
         }
 
-    val smsSources = inbound.map { m ->
+    val smsSources = inbound.mapNotNull { m ->
         val phone = m.address?.takeIf { it.isNotBlank() } ?: m.phoneSuffix
+        val sfx = PhoneKey.of(phone)
+        val isSaved = sfx.isNotBlank() && sfx in savedSuffixes
+        if (sfx.isNotBlank() && sfx in skipSuffixes) return@mapNotNull null                                   // ⓑ 끝난/보류 제외
+        if (!CareReminders.isCareworthySms(m.body, phone, isSaved)) return@mapNotNull null                    // ⓐ 광고·인증·서비스번호 제외
         CareSource(
             customerId = null,
             phone = phone,
-            name = nameBySuffix[PhoneKey.of(phone)],
+            name = nameBySuffix[sfx],
             text = m.body,
             sourceMs = m.dateMs,
             kind = CareKind.SMS

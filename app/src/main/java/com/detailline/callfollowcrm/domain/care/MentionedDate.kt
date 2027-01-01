@@ -11,9 +11,13 @@ import java.util.Calendar
  *  - 「D일」(날만) = 약해서 **일정 의도 낱말**(하려·예약·입주·시공…)이 글에 있을 때만 뽑고,
  *    **기간 꼴**(「3일 전」·「5일 걸려」·「이틀/3일 정도」)이면 버린다.
  *  - 상대 표현(「다음 주」·「설 전」·「모레」)은 날짜가 또렷하지 않아 **v1에서는 안 뽑는다**(안 띄우는 게 지어내는 것보다 낫다).
- *  - 과거로 계산되면 버린다 — 올해로 봐서 지났으면 내년(달만이면 다음 달)으로, 그래도 과거면 null.
+ *  - 과거로 계산되면 버린다 — 기준 시점으로 봐서 지났으면 내년(달만이면 다음 달)으로, 그래도 과거면 null.
  *
- * 반환은 **가장 가까운 미래 하루 1건**(오늘 0시 이상). 없으면 null. 순수 함수 — 단위 시험은 [MentionedDateTest].
+ * ⚠️ **기준 시점(refMs) = 그 글을 말한/받은 때**다 — '지금'이 아니다. (2027-01-01 사장님 신고)
+ *   「20일」을 **오늘** 기준으로 풀면 **석 달 전 끝난 통화의 날짜가 다가오는 20일로 굴러와** 챙길거리에 낀다.
+ *   말한 시점 기준으로 풀면 그날은 과거로 남아, 보이는 창(오늘~며칠)에서 자연히 걸러진다.
+ *
+ * 반환은 기준 시점 0시 이상에서 **가장 가까운 하루 1건**. 없으면 null. 순수 함수 — 단위 시험은 [MentionedDateTest].
  */
 object MentionedDate {
 
@@ -30,10 +34,10 @@ object MentionedDate {
         "예약", "입주", "이사", "시공", "공사", "방문", "가능", "날짜", "그날", "그때", "예정", "쯤", "경"
     )
 
-    /** 가장 가까운 미래 날짜 1건(없으면 null). */
-    fun extract(text: String?, nowMs: Long): Found? {
+    /** 기준 시점(refMs = 말한/받은 때) 이후 가장 가까운 날짜 1건(없으면 null). */
+    fun extract(text: String?, refMs: Long): Found? {
         if (text.isNullOrBlank()) return null
-        val todayStart = DateTimeUtils.startOfDay(nowMs)
+        val todayStart = DateTimeUtils.startOfDay(refMs)
         val found = ArrayList<Found>()
 
         // ① 「M월 D일」 — 강한 신호
@@ -42,7 +46,7 @@ object MentionedDate {
             monthDayRanges += m.range
             val month = m.groupValues[1].toIntOrNull() ?: continue
             val day = m.groupValues[2].toIntOrNull() ?: continue
-            val due = resolveMonthDay(month, day, nowMs, todayStart) ?: continue
+            val due = resolveMonthDay(month, day, refMs, todayStart) ?: continue
             found += Found(due, m.range.first, m.range.last + 1)
         }
 
@@ -57,7 +61,7 @@ object MentionedDate {
                 val after = text.substring((m.range.last + 1).coerceAtMost(text.length))
                 if (DURATION_AFTER.containsMatchIn(after)) continue  // 「3일 전」·「5일 걸려」 등 기간
                 val day = m.groupValues[1].toIntOrNull() ?: continue
-                val due = resolveDayOfMonth(day, nowMs, todayStart) ?: continue
+                val due = resolveDayOfMonth(day, refMs, todayStart) ?: continue
                 found += Found(due, m.range.first, m.range.last + 1)
             }
         }
@@ -66,7 +70,7 @@ object MentionedDate {
     }
 
     /** 편의 — 날짜 ms 만. */
-    fun extractDue(text: String?, nowMs: Long): Long? = extract(text, nowMs)?.dueMs
+    fun extractDue(text: String?, refMs: Long): Long? = extract(text, refMs)?.dueMs
 
     /** 글에서 그 날짜가 들린 대목을 짧게(인용용). */
     fun snippet(text: String, found: Found): String {
@@ -75,10 +79,10 @@ object MentionedDate {
         return text.substring(from, to).replace(Regex("""\s+"""), " ").trim()
     }
 
-    /** M월 D일 → 올해/내년 중 가장 가까운 미래. 유효하지 않은 날(2월 30일 등)·끝내 과거면 null. */
-    private fun resolveMonthDay(month: Int, day: Int, nowMs: Long, todayStart: Long): Long? {
+    /** M월 D일 → 기준 연도/다음 해 중 가장 가까운 날. 유효하지 않은 날(2월 30일 등)·끝내 과거면 null. */
+    private fun resolveMonthDay(month: Int, day: Int, refMs: Long, todayStart: Long): Long? {
         if (month !in 1..12 || day !in 1..31) return null
-        val base = Calendar.getInstance().apply { timeInMillis = nowMs }
+        val base = Calendar.getInstance().apply { timeInMillis = refMs }
         for (yearOffset in 0..1) {
             val c = Calendar.getInstance().apply {
                 clear()
@@ -90,10 +94,10 @@ object MentionedDate {
         return null
     }
 
-    /** 「D일」(날만) → 이번 달/다음 달 중 가장 가까운 미래. */
-    private fun resolveDayOfMonth(day: Int, nowMs: Long, todayStart: Long): Long? {
+    /** 「D일」(날만) → 기준 달/다음 달 중 가장 가까운 날(기준 시점 이후). */
+    private fun resolveDayOfMonth(day: Int, refMs: Long, todayStart: Long): Long? {
         if (day !in 1..31) return null
-        val base = Calendar.getInstance().apply { timeInMillis = nowMs }
+        val base = Calendar.getInstance().apply { timeInMillis = refMs }
         for (monthOffset in 0..1) {
             val c = Calendar.getInstance().apply {
                 clear()

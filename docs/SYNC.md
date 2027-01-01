@@ -17584,3 +17584,11 @@ fix: 내 기록 영상에서 서로 다른 현장이 전부 같은 대표사진�
 - 변경: 새 순수 공용 domain/care/MentionedDate.kt(또렷한 M월D일·의도낱말 있는 D일만·기간/과거/상대표현 버림=지어내기 0, 시험 13) + domain/care/CareReminders.kt(창=오늘~오늘+N일·중복 통화우선·접기, 시험 6). HomeCareFlow.careItemsFlow(통화요약 observeAll + CachedMessageDao.recentInbound[sent=0 SMS] 신규 쿼리). 카드 HomeCareCard.HomeCareSection(기존 InboxAlert 재사용·탭=대화·길게=나중에·「N일 전부터▾」). AppPreferences.careDaysBefore(기본5)·careDismissed. size_guard로 HomeScreen→HomeScreenHelpers 로 recentTimeLabel 이동. 서버 영향 없음.
 - 폰 확인: 못 봄 (내부배포 후 S23U — 날짜 말한 통화/문자 있는 손님이 떠야 재현)
 - 다음 액션: 없음. 2026-12-30 개선 11건 중 ③④⑤⑥⑦⑨⑩ 완료. 남음 ①차단 ②AI견적 ⑧🎤리라이팅 ⑪잠금화면알림 (모두 §0 프로토 먼저)
+
+## 2027-01-01 14:30 · android
+⑦ 챙길거리 오작동 + ② 상담함 요약 두 번 수정 (사장님 진단 스샷 id=83 기반)
+- 변경: 앱 UI만 (서버 인터페이스 무관)
+- ① ⑦ 챙길거리: ⓐ광고·인증·서비스번호 문자 제외(CareReminders.isCareworthySms) ⓑ완료·보류 손님 제외(HomeCareFlow) ⓒ날짜를 '말한 시점(sourceMs)' 기준으로 풀어 옛 쪽지 미래 굴러옴 방지(MentionedDate refMs)
+- ② 상담함/미수금 줄: 제목이 요약이면 같은 요약 부제 숨김(CustomerDisplayLabel.summaryForSubtitle) — InboxRow·OweRow 2곳
+- 폰 확인: S9 DB·진단 스샷으로 원인 재현·확정. 실기 표시 확인은 내부배포 후 대기(S23U)
+- 다음 액션: ③ 프로토(32c88330) 전체 화면 1:1 감사 (사장님 지시, 다음 작업)

@@ -3151,6 +3151,8 @@ private fun OweRow(
 ) {
     // ⑩ 다른 상담함 줄과 같은 제목 규칙. 아바타 글자는 due.name 그대로.
     val title = titleOverride?.takeIf { it.isNotBlank() } ?: due.name
+    // 제목이 이미 ✨요약이면 아래 요약 줄은 숨긴다(두 번 찍힘 방지, §12-K).
+    val summaryLine = com.detailline.callfollowcrm.domain.customer.CustomerDisplayLabel.summaryForSubtitle(summary, title)
     Row(
         Modifier.fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -3203,10 +3205,10 @@ private fun OweRow(
                 fontSize = 13.sp, color = TossTextSecondary,
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
-            if (!summary.isNullOrBlank()) {
+            if (!summaryLine.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    summary, fontSize = 11.5.sp, color = TossTextTertiary,
+                    summaryLine, fontSize = 11.5.sp, color = TossTextTertiary,
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
             }
@@ -3266,7 +3268,8 @@ private fun RecentRow(
     // "AI 가 쓴 글" 표시 — 글자 ✨ 가 아니라 **앱이 그리는 아이콘**(아래 AiMark).
     //   갤럭시의 ✨ 는 남색 밤하늘 타일로 그려져 줄마다 까만 네모가 붙었다. (2026-09-20 사장님)
     //   서버 요약에서 이모지를 뺀 뒤로 이 줄이 **손님 말인지 AI 요약인지** 구분할 표시는 이것뿐이다.
-    val summaryLine = aiSummary?.takeIf { it.isNotBlank() }
+    // ⑩ 제목이 이미 ✨요약이면(이름·현장명 없는 손님) 같은 요약을 부제에 또 찍지 않는다(두 번 찍힘 방지, §12-K).
+    val summaryLine = com.detailline.callfollowcrm.domain.customer.CustomerDisplayLabel.summaryForSubtitle(aiSummary, title)
     // 🔔 마지막이 **통화**면 미리보기에 **통화 한 줄 요약**을 주로 보여준다 — 옛 문자(마지막 SMS)·통화 시간("몇 초")은 안 띄운다.
     //   (2026-10-23 사장님: "몇초 통화는 안 중요, 통화 한줄 요약을 내용으로". 마지막이 통화인데 옛 문자가 뜨던 것.)
     val lastWasCall = item.lastActivityWasCall

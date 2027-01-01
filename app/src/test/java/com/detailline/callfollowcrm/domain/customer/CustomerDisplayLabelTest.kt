@@ -105,4 +105,23 @@ class CustomerDisplayLabelTest {
         assertEquals("김철수", m[1])
         assertEquals("이영희", m[2])
     }
+
+    // ── summaryForSubtitle: 제목이 ✨요약이면 부제에 같은 글 두 번 안 찍기 (2027-01-01 사장님 신고) ──
+
+    @Test fun `제목이 요약과 같으면 부제 요약은 숨긴다`() {
+        assertEquals(null, CustomerDisplayLabel.summaryForSubtitle("34평 화장실·현관 견적 상담", "34평 화장실·현관 견적 상담"))
+    }
+
+    @Test fun `제목이 요약+뒷자리여도(겹침) 부제 요약은 숨긴다`() {
+        assertEquals(null, CustomerDisplayLabel.summaryForSubtitle("구축 33평·거실·주방", "구축 33평·거실·주방 …0001"))
+    }
+
+    @Test fun `제목이 이름이면 요약은 부제로 그대로 보인다`() {
+        assertEquals("구축 33평·거실·주방", CustomerDisplayLabel.summaryForSubtitle("구축 33평·거실·주방", "김철수"))
+    }
+
+    @Test fun `요약이 비면 null`() {
+        assertEquals(null, CustomerDisplayLabel.summaryForSubtitle(null, "김철수"))
+        assertEquals(null, CustomerDisplayLabel.summaryForSubtitle("  ", "김철수"))
+    }
 }
